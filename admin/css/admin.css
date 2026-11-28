@@ -32,8 +32,55 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--lavender-pale), var(--cream));
+  background: #fdfbf9;
   padding: 24px;
+}
+
+.admin-notice {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 300;
+  max-width: 360px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--purple-dark);
+  color: var(--white);
+  white-space: pre-line;
+  box-shadow: 0 8px 24px rgba(45, 27, 78, 0.25);
+}
+
+.admin-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(45, 27, 78, 0.45);
+}
+
+.admin-confirm[hidden],
+.admin-notice[hidden] { display: none; }
+
+.admin-confirm__box {
+  width: min(420px, 100%);
+  background: var(--white);
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.admin-confirm__box p {
+  color: var(--purple-dark);
+  margin-bottom: 20px;
+  white-space: pre-line;
+}
+
+.admin-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .login-card {
@@ -46,6 +93,20 @@ body {
 }
 
 .login-card__header { text-align: center; margin-bottom: 28px; }
+.login-card__brand { position: relative; display: inline-block; margin-bottom: 16px; }
+.login-card__logo { height: 100px; width: auto; display: block; }
+.login-card__brand .crp {
+  position: absolute;
+  left: 33.7%;
+  top: 72%;
+  font-family: 'Roboto', sans-serif;
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: 1px;
+  line-height: 1;
+  color: #8c68ad;
+  white-space: nowrap;
+}
 .login-card__header h1 { font-size: 1.4rem; color: var(--purple-dark); }
 .login-card__header p { font-size: 0.85rem; color: var(--text-light); margin-top: 4px; }
 .login-note { font-size: 0.75rem; color: var(--text-light); text-align: center; margin-top: 20px; }

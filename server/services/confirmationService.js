@@ -22,11 +22,11 @@ function buildLocationBlock(appointment) {
   if (appointment.attendance_type === 'online') {
     const link = resolveMeetingLink(appointment);
     return {
-      label: 'Link da consulta online',
-      text: link || 'O link da consulta será enviado antes do horário agendado.',
+      label: 'Link da sessão online',
+      text: link || 'O link da sessão será enviado antes do horário agendado.',
       html: link
         ? `<a href="${escapeHtml(link)}" style="color:#4a3070;word-break:break-all;">${escapeHtml(link)}</a>`
-        : 'O link da consulta será enviado antes do horário agendado.',
+        : 'O link da sessão será enviado antes do horário agendado.',
     };
   }
   return {
@@ -47,7 +47,7 @@ function buildInstructions(appointment) {
   }
   return [
     'Chegue com cerca de 10 minutos de antecedência.',
-    'Traga um documento com foto, se for a primeira consulta.',
+    'Traga um documento com foto, se for a primeira sessão.',
     'Em caso de atraso ou necessidade de remarcar, avise com antecedência.',
     'O consultório fica em local de fácil acesso em Itaquera.',
   ];
@@ -59,17 +59,17 @@ export function buildClientConfirmationEmail(appointment) {
   const instructions = buildInstructions(appointment);
   const siteUrl = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, '');
   const name = escapeHtml(appointment.patient_name);
-  const service = escapeHtml(appointment.service_name || 'Consulta');
+  const service = escapeHtml(appointment.service_name || 'Sessão');
   const typeLabel = attendanceLabel(appointment.attendance_type);
 
   const text = [
     `Olá, ${appointment.patient_name}!`,
     '',
-    'Sua consulta foi confirmada com sucesso.',
+    'Sua sessão foi confirmada com sucesso.',
     '',
     ...(appointment.reference_code ? [`Referência: ${appointment.reference_code}`] : []),
     `Psicóloga: ${PRACTICE.psychologistName}`,
-    `Serviço: ${appointment.service_name || 'Consulta'}`,
+    `Serviço: ${appointment.service_name || 'Sessão'}`,
     `Tipo: ${typeLabel}`,
     `Data: ${whenDate}`,
     `Horário: ${appointment.start_time}`,
@@ -101,7 +101,7 @@ export function buildClientConfirmationEmail(appointment) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Consulta confirmada</title>
+  <title>Sessão confirmada</title>
 </head>
 <body style="margin:0;padding:0;background:#faf8f5;font-family:Georgia,'Times New Roman',serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#faf8f5;padding:24px 12px;">
@@ -117,7 +117,7 @@ export function buildClientConfirmationEmail(appointment) {
           <tr>
             <td style="padding:32px 28px 8px;font-family:Arial,Helvetica,sans-serif;">
               <p style="margin:0 0 12px;font-size:16px;color:#3a3a3a;">Olá, <strong style="color:#2d1b4e;">${name}</strong>!</p>
-              <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#6b6b6b;">Sua consulta foi confirmada com sucesso. Seguem os detalhes do agendamento:</p>
+              <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#6b6b6b;">Sua sessão foi confirmada com sucesso. Seguem os detalhes do agendamento:</p>
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3eef9;border-radius:12px;margin-bottom:24px;">
                 <tr>
@@ -165,7 +165,7 @@ export function buildClientConfirmationEmail(appointment) {
 </html>`;
 
   return {
-    subject: `Consulta confirmada — ${whenDate} às ${appointment.start_time}`,
+    subject: `Sessão confirmada — ${whenDate} às ${appointment.start_time}`,
     text,
     html,
   };
@@ -178,7 +178,7 @@ export function buildClientMobileMessage(appointment) {
   const ref = appointment.reference_code ? `\n🔖 Ref: ${appointment.reference_code}` : '';
 
   return [
-    `Olá, ${appointment.patient_name}! Sua consulta com ${PRACTICE.psychologistName} está confirmada.`,
+    `Olá, ${appointment.patient_name}! Sua sessão com ${PRACTICE.psychologistName} está confirmada.`,
     `📅 ${whenDate} às ${appointment.start_time}`,
     `🩺 ${typeLabel}${appointment.service_name ? ` — ${appointment.service_name}` : ''}`,
     `📍 ${location.label}: ${location.text}${ref}`,
@@ -195,7 +195,7 @@ export function buildClientReminderEmail(appointment) {
   const text = [
     `Olá, ${appointment.patient_name}!`,
     '',
-    'Lembrete da sua consulta:',
+    'Lembrete da sua sessão:',
     '',
     `Data: ${whenDate}`,
     `Horário: ${appointment.start_time}`,
@@ -209,10 +209,10 @@ export function buildClientReminderEmail(appointment) {
   ].filter(Boolean).join('\n');
 
   return {
-    subject: `Lembrete de consulta — ${whenDate} às ${appointment.start_time}`,
+    subject: `Lembrete de sessão — ${whenDate} às ${appointment.start_time}`,
     text,
     html: `<p>Olá, <strong>${escapeHtml(appointment.patient_name)}</strong>!</p>
-      <p>Lembrete da sua consulta em <strong>${whenDate}</strong> às <strong>${escapeHtml(appointment.start_time)}</strong>
+      <p>Lembrete da sua sessão em <strong>${whenDate}</strong> às <strong>${escapeHtml(appointment.start_time)}</strong>
       (${escapeHtml(typeLabel)}).</p>
       <p><strong>${escapeHtml(location.label)}:</strong><br>${location.html}</p>
       ${appointment.reference_code ? `<p>Referência: <strong>${escapeHtml(appointment.reference_code)}</strong></p>` : ''}
@@ -224,7 +224,7 @@ export function buildClientReminderMobile(appointment) {
   const whenDate = formatDateBR(appointment.date);
   const location = buildLocationBlock(appointment);
   return [
-    `🔔 Lembrete: consulta com ${PRACTICE.psychologistName}`,
+    `🔔 Lembrete: sessão com ${PRACTICE.psychologistName}`,
     `📅 ${whenDate} às ${appointment.start_time}`,
     `📍 ${location.label}: ${location.text}`,
     appointment.reference_code ? `🔖 Ref: ${appointment.reference_code}` : null,

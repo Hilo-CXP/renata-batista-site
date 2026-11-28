@@ -68,6 +68,40 @@
     modalBody.innerHTML = '';
   }
 
+  function notify(message) {
+    const el = document.getElementById('adminNotice');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(() => { el.hidden = true; }, 5000);
+  }
+
+  function askConfirm(message, { danger = false } = {}) {
+    const root = document.getElementById('adminConfirm');
+    const text = document.getElementById('adminConfirmText');
+    const yes = document.getElementById('adminConfirmYes');
+    const no = document.getElementById('adminConfirmNo');
+    text.textContent = message;
+    yes.textContent = danger ? 'Excluir' : 'Confirmar';
+    yes.classList.toggle('btn--danger', danger);
+    yes.classList.toggle('btn--primary', !danger);
+    root.hidden = false;
+    yes.focus();
+    return new Promise((resolve) => {
+      const finish = (value) => {
+        root.hidden = true;
+        yes.removeEventListener('click', onYes);
+        no.removeEventListener('click', onNo);
+        resolve(value);
+      };
+      const onYes = () => finish(true);
+      const onNo = () => finish(false);
+      yes.addEventListener('click', onYes);
+      no.addEventListener('click', onNo);
+    });
+  }
+
   function updateLockUI() {
     const locked = state.settings?.schedule_locked;
     lockBadge.textContent = locked ? 'Agenda fechada' : 'Agenda aberta';
@@ -175,7 +209,7 @@
           .map((s) => `${fmtBR(s.date)} às ${s.start_time}`)
           .join('\n');
       }
-      alert(msg);
+      notify(msg);
     }
   }
 
@@ -426,7 +460,7 @@
     });
 
     document.getElementById('completeAppt')?.addEventListener('click', async () => {
-      if (!confirm('Marcar esta consulta como concluída?')) return;
+      if (!(await askConfirm('Marcar esta consulta como concluída?'))) return;
       await api(`/appointments/${appt.id}/complete`, { method: 'POST' });
       closeModal();
       render();
@@ -438,7 +472,7 @@
     });
 
     document.getElementById('cancelAppt')?.addEventListener('click', async () => {
-      if (!confirm('Cancelar esta consulta? O registro será mantido para controle.')) return;
+      if (!(await askConfirm('Cancelar esta consulta? O registro será mantido para controle.'))) return;
       await api(`/appointments/${appt.id}/cancel`, { method: 'POST' });
       closeModal();
       render();
@@ -449,9 +483,9 @@
         const result = await api(`/appointments/${appt.id}/resend-confirmation`, { method: 'POST' });
         const emailOk = result.notifications?.email?.sent;
         const mobileOk = result.notifications?.mobile?.sent;
-        alert(`Confirmação reenviada.\nE-mail: ${emailOk ? 'enviado' : 'falhou/não enviado'}\nCelular: ${mobileOk ? 'enviado' : 'falhou/não enviado'}`);
+        notify(`Confirmação reenviada.\nE-mail: ${emailOk ? 'enviado' : 'falhou/não enviado'}\nCelular: ${mobileOk ? 'enviado' : 'falhou/não enviado'}`);
       } catch (err) {
-        alert(err.message);
+        notify(err.message);
       }
     });
 
@@ -460,14 +494,14 @@
         const result = await api(`/appointments/${appt.id}/send-reminder`, { method: 'POST' });
         const emailOk = result.notifications?.email?.sent;
         const mobileOk = result.notifications?.mobile?.sent;
-        alert(`Lembrete enviado.\nE-mail: ${emailOk ? 'enviado' : 'falhou/não enviado'}\nCelular: ${mobileOk ? 'enviado' : 'falhou/não enviado'}`);
+        notify(`Lembrete enviado.\nE-mail: ${emailOk ? 'enviado' : 'falhou/não enviado'}\nCelular: ${mobileOk ? 'enviado' : 'falhou/não enviado'}`);
       } catch (err) {
-        alert(err.message);
+        notify(err.message);
       }
     });
 
     document.getElementById('deleteAppt').addEventListener('click', async () => {
-      if (!confirm('Excluir permanentemente esta consulta? Esta ação não pode ser desfeita.')) return;
+      if (!(await askConfirm('Excluir permanentemente esta consulta? Esta ação não pode ser desfeita.', { danger: true }))) return;
       await api(`/appointments/${appt.id}`, { method: 'DELETE' });
       closeModal();
       render();
@@ -503,7 +537,7 @@
             .map((s) => `${fmtBR(s.date)} às ${s.start_time}`)
             .join('\n');
         }
-        alert(msg);
+        notify(msg);
       }
     });
   }
@@ -572,21 +606,21 @@
     });
     content.querySelectorAll('[data-complete]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Marcar esta consulta como concluída?')) return;
+        if (!(await askConfirm('Marcar esta consulta como concluída?'))) return;
         await api(`/appointments/${btn.dataset.complete}/complete`, { method: 'POST' });
         renderAppointments();
       });
     });
     content.querySelectorAll('[data-cancel]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Cancelar esta consulta? O registro será mantido para controle de pagamentos.')) return;
+        if (!(await askConfirm('Cancelar esta consulta? O registro será mantido para controle de pagamentos.'))) return;
         await api(`/appointments/${btn.dataset.cancel}/cancel`, { method: 'POST' });
         renderAppointments();
       });
     });
     content.querySelectorAll('[data-delete]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('Excluir permanentemente esta consulta? Esta ação não pode ser desfeita.')) return;
+        if (!(await askConfirm('Excluir permanentemente esta consulta? Esta ação não pode ser desfeita.', { danger: true }))) return;
         await api(`/appointments/${btn.dataset.delete}`, { method: 'DELETE' });
         renderAppointments();
       });
@@ -735,7 +769,7 @@
           notify_email: fd.get('notify_email'),
         }),
       });
-      alert('Salvo!');
+      notify('Salvo!');
     });
 
     document.getElementById('hoursForm').addEventListener('submit', async (e) => {
@@ -748,7 +782,7 @@
         enabled: fd.has(`enabled_${i}`),
       }));
       await api('/working-hours', { method: 'PUT', body: JSON.stringify({ hours: hoursData }) });
-      alert('Horários salvos!');
+      notify('Horários salvos!');
     });
 
     document.getElementById('breakForm').addEventListener('submit', async (e) => {
@@ -822,7 +856,7 @@
     const msg = locked
       ? 'Abrir agenda para novos agendamentos?'
       : 'Fechar agenda? Visitantes verão apenas a lista de espera.';
-    if (!confirm(msg)) return;
+    if (!(await askConfirm(msg))) return;
     if (locked) await api('/schedule/unlock', { method: 'POST' });
     else await api('/schedule/lock', { method: 'POST' });
     await loadSettings();

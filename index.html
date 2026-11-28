@@ -5,10 +5,18 @@
   <link rel="icon" type="image/png" href="imagens/logo-arredondada.png">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Renata Batista — Psicóloga e Arteterapeuta. Acompanhamento psicológico para adultos, adolescentes e crianças. Atendimento online e presencial.">
+  <link rel="canonical" href="https://renata-batista-site.onrender.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://renata-batista-site.onrender.com/">
+  <meta property="og:title" content="Renata Batista | Psicologia & Arteterapia">
+  <meta property="og:description" content="Cuidar da mente é um ato de amor. Acompanhamento psicológico para adultos, adolescentes e crianças, online e presencial.">
+  <meta property="og:image" content="https://renata-batista-site.onrender.com/imagens/hero-renata.png">
+  <meta property="og:image:alt" content="Renata Batista, psicóloga e arteterapeuta">
   <title>Renata Batista | Psicologia & Arteterapia</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@1,500&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Lato:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@1,500&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Lato:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Roboto:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/booking.css">
 </head>
@@ -18,21 +26,23 @@
   <header class="header" id="header">
     <div class="container header__inner">
       <a href="#inicio" class="logo">
-        <img src="imagens/logo-renata.png" alt="Renata Batista — Psicóloga e Arteterapeuta" class="logo__img" width="200" height="107">
+        <span class="logo__mark">
+          <img src="imagens/logo-renata.png?v=4" alt="Renata Batista — Psicóloga e Arteterapeuta" class="logo__img" width="220" height="117">
+          <span class="crp">CRP 06/145801</span>
+        </span>
       </a>
 
       <nav class="nav" id="nav">
         <ul class="nav__list">
           <li><a href="#inicio" class="nav__link">Início</a></li>
-          <li><a href="#servicos" class="nav__link">Especialidades</a></li>
           <li><a href="#sobre" class="nav__link">Sobre</a></li>
-          <li><a href="#como-chegar" class="nav__link">Como Chegar</a></li>
+          <li><a href="#servicos" class="nav__link">Especialidades</a></li>
+          <li><a href="#agendar" class="btn btn--primary btn--sm nav__cta">Agendar Sessão</a></li>
+          <li><a href="#avaliacoes" class="nav__link">Avaliações</a></li>
           <li><a href="#contato" class="nav__link">Contato</a></li>
+          <li><a href="#como-chegar" class="nav__link">Como chegar</a></li>
         </ul>
-        <a href="#agendar" class="btn btn--primary btn--sm nav__cta">Agendar Consulta</a>
       </nav>
-
-      <a href="#agendar" class="btn btn--primary btn--sm header__cta">Agendar Consulta</a>
 
       <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu" aria-expanded="false">
         <span></span>
@@ -56,7 +66,7 @@
           </p>
           <div class="hero__actions">
             <a href="#agendar" class="btn btn--primary">
-              Agendar Consulta
+              Agendar Sessão
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </a>
             <a href="#sobre" class="btn btn--outline">
@@ -71,7 +81,11 @@
             </div>
             <div class="hero__stat">
               <strong>Online</strong>
-              <span>e Presencial</span>
+              <span>e presencial</span>
+            </div>
+            <div class="hero__stat">
+              <strong>Consultório</strong>
+              <span>em Itaquera</span>
             </div>
           </div>
         </div>
@@ -156,6 +170,7 @@
             </div>
             <h3>Psicoterapia</h3>
             <p>Espaço de escuta e elaboração para questões emocionais, ansiedade, depressão e autoconhecimento.</p>
+            <a class="service-card__action" href="#agendar" data-book-service="Psicoterapia">Agendar</a>
           </article>
 
           <article class="service-card service-card--pink">
@@ -164,6 +179,7 @@
             </div>
             <h3>Arteterapia</h3>
             <p>A expressão criativa como ponte para sentimentos que as palavras não alcançam.</p>
+            <a class="service-card__action" href="#agendar" data-book-service="Arteterapia">Agendar</a>
           </article>
 
           <article class="service-card service-card--purple">
@@ -172,6 +188,7 @@
             </div>
             <h3>Arteterapia de Casal</h3>
             <p>Apoio para melhorar a comunicação, a intimidade e a saúde do relacionamento.</p>
+            <a class="service-card__action" href="#agendar" data-book-service="Arteterapia de Casal">Agendar</a>
           </article>
 
           <article class="service-card service-card--pink">
@@ -180,6 +197,7 @@
             </div>
             <h3>Arteterapia Infantil</h3>
             <p>Atendimento lúdico e artístico para crianças, com foco no desenvolvimento emocional saudável.</p>
+            <a class="service-card__action" href="#agendar" data-book-service="Arteterapia Infantil">Agendar</a>
           </article>
 
           <article class="service-card service-card--purple">
@@ -188,6 +206,8 @@
             </div>
             <h3>Cuidado e Desenvolvimento para Grupos e Empresas</h3>
             <p>Propostas de psicoterapia e arteterapia desenvolvidas para grupos, equipes e empresas, promovendo espaços de escuta, acolhimento, expressão e reflexão.</p>
+            <p class="service-card__note">Sob consulta</p>
+            <a class="service-card__action" href="https://wa.me/5511992789380?text=Ol%C3%A1%2C%20gostaria%20de%20falar%20sobre%20grupos%20e%20empresas." target="_blank" rel="noopener noreferrer">Falar sobre este serviço</a>
           </article>
 
           <article class="service-card service-card--pink">
@@ -196,6 +216,8 @@
             </div>
             <h3>Orientação Profissional</h3>
             <p>Clareza sobre vocação, transições de carreira e realização no campo profissional.</p>
+            <p class="service-card__note">Sob consulta</p>
+            <a class="service-card__action" href="https://wa.me/5511992789380?text=Ol%C3%A1%2C%20gostaria%20de%20falar%20sobre%20orienta%C3%A7%C3%A3o%20profissional." target="_blank" rel="noopener noreferrer">Falar sobre este serviço</a>
           </article>
         </div>
       </div>
@@ -206,9 +228,9 @@
       <div class="container">
         <div class="booking__header">
           <span class="section-tag">Agendamento</span>
-          <h2 class="section-title">Agende sua consulta</h2>
+          <h2 class="section-title">Agende sua sessão</h2>
           <p class="booking__intro">
-            Escolha o serviço, data e horário disponível. Coletamos apenas nome e contato para confirmar sua consulta.
+            Escolha o serviço, data e horário disponível. Coletamos apenas nome e contato para confirmar sua sessão.
           </p>
         </div>
 
@@ -227,6 +249,10 @@
       <div class="container">
         <div class="reviews__header">
           <h2 class="reviews__title">A confiança de quem já iniciou essa jornada</h2>
+          <p class="reviews__google">
+            <strong>5,0</strong> no Google ·
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Psic%C3%B3loga+e+arteterapeuta+Renata+Batista,+R.+Dr.+Aureliano+Barreiros,+641,+Itaquera,+S%C3%A3o+Paulo" target="_blank" rel="noopener noreferrer">Ver avaliações no Google</a>
+          </p>
         </div>
 
         <div class="reviews__carousel" data-reviews-carousel>
@@ -244,13 +270,7 @@
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
                   </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
                 </div>
                 <p class="review-card__text">Renata é uma ótima profissional, ela é atenciosa, assertiva e tem colaborado muito para a melhora dos pontos que eu tenho a desenvolver! Seu trato é muito cordial e respeitoso.</p>
                 <p class="review-card__author">N. V.</p>
@@ -264,13 +284,7 @@
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
                   </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
                 </div>
                 <p class="review-card__text">Muito agradável, no começo não conseguia falar, mas ao decorrer das conversas consegui expor meus problemas. Foram 6 meses muito importantes. Gratidão!</p>
                 <p class="review-card__author">S. P.</p>
@@ -284,13 +298,7 @@
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
                   </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
                 </div>
                 <p class="review-card__text">Ela é incrível, profissional carinhosa e que passa paz na voz e no olhar. Só tenho a agradecer o universo por ela estar no meu caminho.</p>
                 <p class="review-card__author">L. D.</p>
@@ -304,56 +312,10 @@
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                     <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
                   </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
                 </div>
                 <p class="review-card__text">Ótima profissional, tem nos ajudado muito. É difícil achar profissionais que supra nossas necessidades, ainda mais quando se faz terapia de casal.</p>
                 <p class="review-card__author">R. F.</p>
-              </article>
-
-              <article class="review-card">
-                <div class="review-card__top">
-                  <div class="review-card__stars" aria-label="5 de 5 estrelas">
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
-                  </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
-                </div>
-                <p class="review-card__text">O melhor dia da minha semana é quando eu passo com a Renata! O local é aconchegante, tranquilo e a Renata é maravilhosa como profissional!</p>
-                <p class="review-card__author">M. M.</p>
-              </article>
-
-              <article class="review-card">
-                <div class="review-card__top">
-                  <div class="review-card__stars" aria-label="5 de 5 estrelas">
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                    <span class="review-card__verified" title="Avaliação do Google" aria-label="Verificado">
-                      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="12" r="10" fill="#4285F4"/><path d="M7 12.5l3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
-                  </div>
-                  <span class="review-card__g" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-                  </span>
-                </div>
-                <p class="review-card__text">Tive um acolhimento muito amoroso, num momento muito difícil de minha vida. A Renata tocou minha alma com muita delicadeza e firmeza ao mesmo tempo.</p>
-                <p class="review-card__author">T. G.</p>
               </article>
             </div>
           </div>
@@ -371,8 +333,8 @@
           <span class="section-tag section-tag--light">Contato</span>
           <h2 class="section-title section-title--light">Vamos dar<br>o primeiro passo<br>juntos?</h2>
           <p class="contact__desc">
-            Dar esse passo requer coragem — e você não precisa fazê-lo sozinho.
-            Entre em contato para agendar uma consulta ou tirar qualquer dúvida.
+            Este espaço é para dúvidas. Para marcar horário, use
+            <a href="#agendar">Agendar sessão</a>.
           </p>
           <ul class="contact__list">
             <li>
@@ -380,7 +342,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
               </span>
               <div>
-                <span class="contact__label">Whatsapp</span>
+                <span class="contact__label">WhatsApp</span>
                 <a href="https://wa.me/5511992789380" class="contact__value" target="_blank" rel="noopener noreferrer">11 9 9278-9380</a>
                 <span class="contact__hint">Clique para conversar</span>
               </div>
@@ -422,19 +384,23 @@
           <h3 class="contact__form-title">Envie uma mensagem</h3>
           <div class="form-group">
             <label for="nome">Nome Completo <span aria-hidden="true">*</span></label>
-            <input type="text" id="nome" name="nome" placeholder="Seu Nome" required>
+            <input type="text" id="nome" name="nome" placeholder="Seu Nome" required aria-describedby="nomeError">
+            <p class="field-error" id="nomeError" role="alert"></p>
           </div>
           <div class="form-group">
             <label for="email">E-mail <span aria-hidden="true">*</span></label>
-            <input type="email" id="email" name="email" placeholder="E-mail" required>
+            <input type="email" id="email" name="email" placeholder="E-mail" required aria-describedby="emailError">
+            <p class="field-error" id="emailError" role="alert"></p>
           </div>
           <div class="form-group">
             <label for="whatsapp">WhatsApp <span aria-hidden="true">*</span></label>
-            <input type="tel" id="whatsapp" name="whatsapp" placeholder="(11) 9999-9999" required>
+            <input type="tel" id="whatsapp" name="whatsapp" placeholder="(11) 99999-9999" required aria-describedby="whatsappError">
+            <p class="field-error" id="whatsappError" role="alert"></p>
           </div>
           <div class="form-group">
             <label for="mensagem">Mensagem <span aria-hidden="true">*</span></label>
-            <textarea id="mensagem" name="mensagem" rows="4" placeholder="Como posso lhe ajudar?" required></textarea>
+            <textarea id="mensagem" name="mensagem" rows="4" placeholder="Como posso lhe ajudar?" required aria-describedby="mensagemError"></textarea>
+            <p class="field-error" id="mensagemError" role="alert"></p>
           </div>
           <button type="submit" class="btn btn--primary btn--full">Enviar Mensagem</button>
           <p class="form-note">Responderei em até 24 horas</p>
@@ -449,8 +415,10 @@
           <span class="section-tag">Como chegar</span>
           <h2 class="section-title">Consultório em Itaquera</h2>
           <p>R. Dr. Aureliano Barreiros, 641 — Itaquera, São Paulo — SP, 08210-450</p>
+          <p><a class="location__route" href="https://www.google.com/maps/dir/?api=1&amp;destination=R.+Dr.+Aureliano+Barreiros,+641,+Itaquera,+S%C3%A3o+Paulo,+08210-450" target="_blank" rel="noopener noreferrer">Abrir rota no Google Maps</a></p>
         </div>
         <div class="location__map">
+          <p class="location__map-fallback">R. Dr. Aureliano Barreiros, 641 — Itaquera, São Paulo — SP, 08210-450</p>
           <iframe
             title="Psicóloga e arteterapeuta Renata Batista — Itaquera, São Paulo"
             src="https://maps.google.com/maps?q=Psic%C3%B3loga+e+arteterapeuta+Renata+Batista,+R.+Dr.+Aureliano+Barreiros,+641+-+Itaquera,+S%C3%A3o+Paulo+-+SP,+08210-450&hl=pt-BR&z=17&output=embed"
@@ -468,7 +436,10 @@
     <div class="container footer__inner">
       <div class="footer__brand">
         <a href="#inicio" class="logo logo--light">
-          <img src="imagens/logo-renata.png" alt="Renata Batista" class="logo__img" width="180" height="96">
+          <span class="logo__mark">
+            <img src="imagens/logo-renata.png?v=4" alt="Renata Batista" class="logo__img" width="200" height="107">
+            <span class="crp">CRP 06/145801</span>
+          </span>
         </a>
         <p>Um espaço de acolhimento, criatividade e transformação através da psicoterapia e arteterapia</p>
       </div>
@@ -477,10 +448,12 @@
         <h4>Navegação</h4>
         <ul>
           <li><a href="#inicio">Início</a></li>
-          <li><a href="#servicos">Especialidades</a></li>
           <li><a href="#sobre">Sobre</a></li>
-          <li><a href="#como-chegar">Como Chegar</a></li>
+          <li><a href="#servicos">Especialidades</a></li>
+          <li><a href="#agendar">Agendar</a></li>
+          <li><a href="#avaliacoes">Avaliações</a></li>
           <li><a href="#contato">Contato</a></li>
+          <li><a href="#como-chegar">Como chegar</a></li>
         </ul>
       </div>
     </div>
@@ -495,6 +468,82 @@
       </div>
     </div>
   </footer>
+
+  <div class="faq" id="faq">
+    <section class="faq__panel" id="faqPanel" role="dialog" aria-labelledby="faqTitle" aria-modal="false" inert>
+      <header class="faq__header">
+        <div>
+          <p class="faq__kicker">Respostas prontas</p>
+          <h2 id="faqTitle">Perguntas frequentes</h2>
+        </div>
+        <button type="button" class="faq__close" id="faqClose" aria-label="Fechar perguntas frequentes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="faq__body">
+        <div id="faqList">
+          <p class="faq__bubble faq__bubble--renata">Olá. Escolha uma pergunta para ver a resposta sobre o atendimento.</p>
+          <div class="faq__questions" id="faqQuestions"></div>
+        </div>
+
+        <div id="faqAnswer" hidden>
+          <button type="button" class="faq__back" id="faqBack">Outras perguntas</button>
+          <p class="faq__bubble faq__bubble--user" id="faqAsked"></p>
+          <p class="faq__from">Renata</p>
+          <div class="faq__bubble faq__bubble--renata" id="faqReply" tabindex="-1"></div>
+        </div>
+      </div>
+
+      <footer class="faq__footer">
+        <a href="#agendar" class="faq__book" id="faqBook">Agendar sessão</a>
+      </footer>
+
+      <div class="faq__sources" hidden>
+        <article data-question="Quando devo procurar uma psicóloga?">
+          <p>Você deve procurar a psicoterapia quando sentir que suas emoções estão difíceis de lidar sozinho, quando quiser compreender melhor a si mesmo ou estiver passando por transições desafiadoras (como término de relacionamento, luto ou mudança de carreira). O sofrimento emocional — seja ansiedade, tristeza constante, estresse ou conflitos familiares — é um sinal de que você merece um espaço seguro para ser escutado. Não é preciso estar em crise para começar; o desejo de autoconhecimento também é um excelente motivo.</p>
+        </article>
+        <article data-question="Como funciona a primeira sessão?">
+          <p>A primeira sessão é um momento de aproximação e acolhimento. É uma conversa inicial onde você poderá compartilhar o que te levou a buscar ajuda e quais são suas principais queixas ou objetivos. Para mim, é a oportunidade de conhecer a sua história e explicar como funciona a minha dinâmica de trabalho. Não há pressão para contar tudo de uma vez; nós caminharemos no seu ritmo.</p>
+        </article>
+        <article data-question="O que é Arteterapia?">
+          <p>A Arteterapia é uma abordagem terapêutica que utiliza a expressão artística (como desenho, pintura, colagem, modelagem e escrita criativa) como ferramenta de comunicação. Muitas vezes, nossas dores e bloqueios são difíceis de traduzir em palavras. A arte funciona como uma ponte: ao criar, você projeta conteúdos do seu inconsciente, facilitando a compreensão das suas emoções e promovendo a cura e o autoconhecimento de forma leve e profunda. Não é preciso ter nenhum talento artístico para participar.</p>
+        </article>
+        <article data-question="O que é a Análise Junguiana (Psicologia Analítica)?">
+          <p>Baseada nos ensinamentos de Carl Jung, é uma abordagem terapêutica profunda que busca olhar para o ser humano em sua totalidade, integrando a mente consciente ao inconsciente. Na prática, além da conversa tradicional, nós olhamos para os seus sonhos, símbolos, repetições de padrões e expressões criativas. O objetivo é compreender as causas profundas dos seus conflitos (e não apenas os sintomas), ajudando você a resgatar sua essência e viver de forma mais autêntica e equilibrada.</p>
+        </article>
+        <article data-question="Como funciona a Psicoterapia de Casal (baseada na Psicanálise Vincular)?">
+          <p>Nesta abordagem, o foco do tratamento não é cada indivíduo isoladamente, mas sim o vínculo e a relação que existe entre o casal. Investigamos os acordos inconscientes, as expectativas invisíveis e as dinâmicas repetitivas que geram conflitos ou afastamento. Nas sessões, criamos um espaço neutro e seguro para que ambos possam expressar suas necessidades, aprender a escutar o outro de verdade e reconstruir pontes de comunicação e intimidade.</p>
+        </article>
+        <article data-question="Qual é a duração e a frequência das sessões?">
+          <p>As sessões individuais, de casal ou de família têm duração média de 50 minutos. A frequência padrão é de uma vez por semana, pois a regularidade é fundamental para o avanço e a consistência do processo terapêutico.</p>
+        </article>
+        <article data-question="Como funcionam os atendimentos para crianças e idosos?">
+          <ul>
+            <li><strong>Com crianças:</strong> O atendimento é feito por meio do lúdico (jogos, brincadeiras, desenhos e arteterapia), que é a linguagem natural da infância para expressar medos e conflitos. Há também encontros periódicos de orientação com os pais.</li>
+            <li><strong>Com idosos:</strong> O foco está no acolhimento de questões específicas dessa fase da vida, como ressignificação de papéis, transições de saúde, luto, solidão e o resgate da história de vida, promovendo dignidade e bem-estar emocional.</li>
+          </ul>
+        </article>
+        <article data-question="Você atende por convênio médico?">
+          <p>Meus atendimentos são exclusivamente particulares, o que me permite garantir um acompanhamento totalmente personalizado e sem as limitações de tempo ou burocracias dos planos de saúde. No entanto, eu emito nota fiscal para que você possa solicitar o reembolso integral ou parcial diretamente com o seu convênio (consulte as regras do seu plano para a modalidade de “reembolso de consulta psicológica”).</p>
+        </article>
+        <article data-question="Como funciona o atendimento on-line?">
+          <p>O atendimento on-line oferece a mesma eficácia, sigilo e profundidade da sessão presencial, com a vantagem da flexibilidade de horários e da comodidade de ser atendido onde você estiver.</p>
+          <ul>
+            <li><strong>A plataforma:</strong> As sessões são realizadas por videochamada em um ambiente virtual seguro e protegido por criptografia (como Zoom ou Google Meet).</li>
+            <li><strong>O que você precisa:</strong> Para garantir a qualidade do seu processo, basta ter uma boa conexão de internet e estar em um espaço reservado e silencioso, onde você se sinta confortável para falar livremente e sem interrupções.</li>
+            <li><strong>Arteterapia à distância:</strong> Nas sessões on-line, a Arteterapia também acontece perfeitamente! Nós combinamos previamente o uso de materiais simples que você já tenha em casa (como papel, lápis de cor, canetas ou colagem) para conduzir as vivências criativas.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <span class="faq__hint" aria-hidden="true">Dúvidas</span>
+    <button type="button" class="faq__launcher" id="faqToggle" aria-expanded="false" aria-controls="faqPanel" aria-label="Abrir perguntas frequentes">
+      <svg class="faq__icon faq__icon--chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linejoin="round" d="M8 18.2 4.8 21v-3.4A7.6 7.6 0 1 1 12 19.6H8.6"/><path stroke-linecap="round" d="M9 11h.01M12 11h.01M15 11h.01"/></svg>
+      <svg class="faq__icon faq__icon--close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
 
   <a href="https://wa.me/5511992789380" class="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="Falar no WhatsApp">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.5 0 .2 5.3.2 11.84c0 2.09.55 4.13 1.59 5.93L0 24l6.4-1.68a11.82 11.82 0 0 0 5.64 1.44h.01c6.54 0 11.84-5.3 11.84-11.84 0-3.16-1.23-6.13-3.37-8.44zM12.05 21.3h-.01a9.8 9.8 0 0 1-5-1.37l-.36-.21-3.8 1 1.01-3.7-.23-.38a9.82 9.82 0 0 1-1.5-5.24c0-5.42 4.41-9.83 9.84-9.83 2.63 0 5.1 1.02 6.96 2.89a9.78 9.78 0 0 1 2.88 6.96c0 5.42-4.42 9.83-9.84 9.83zm5.39-7.36c-.3-.15-1.74-.86-2.01-.96-.27-.1-.47-.15-.66.15-.2.3-.76.96-.93 1.16-.17.2-.34.22-.63.07-.3-.15-1.25-.46-2.38-1.47-.88-.78-1.47-1.75-1.64-2.05-.17-.3-.02-.46.13-.61.13-.13.3-.34.45-.51.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.66-1.6-.91-2.19-.24-.58-.48-.5-.66-.51h-.56c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.74-.71 1.99-1.4.24-.69.24-1.28.17-1.4-.07-.13-.27-.2-.56-.35z"/></svg>

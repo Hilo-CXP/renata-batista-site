@@ -50,6 +50,17 @@
     </div>
   </div>
 
+  <p class="admin-notice" id="adminNotice" role="status" hidden></p>
+  <div class="admin-confirm" id="adminConfirm" hidden>
+    <div class="admin-confirm__box" role="dialog" aria-modal="true" aria-labelledby="adminConfirmText">
+      <p id="adminConfirmText"></p>
+      <div class="admin-confirm__actions">
+        <button type="button" class="btn btn--outline btn--sm" id="adminConfirmNo">Voltar</button>
+        <button type="button" class="btn btn--primary btn--sm" id="adminConfirmYes">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/admin/js/admin.js"></script>
 </body>
 </html>

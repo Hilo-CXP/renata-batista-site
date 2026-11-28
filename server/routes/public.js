@@ -93,15 +93,15 @@ router.post('/appointments', bookingLimiter, async (req, res) => {
     const mobileSent = Boolean(notifications.mobile?.sent);
     const anySent = emailSent || mobileSent;
 
-    let message = 'Consulta registrada com sucesso!';
+    let message = 'Sessão registrada com sucesso!';
     if (!anyFailed && emailSent && mobileSent) {
-      message = 'Consulta registrada com sucesso! Enviamos a confirmação por e-mail e celular.';
+      message = 'Sessão registrada com sucesso! Enviamos a confirmação por e-mail e celular.';
     } else if (!anyFailed && emailSent) {
-      message = 'Consulta registrada com sucesso! Enviamos a confirmação por e-mail.';
+      message = 'Sessão registrada com sucesso! Enviamos a confirmação por e-mail.';
     } else if (!anyFailed && mobileSent) {
-      message = 'Consulta registrada com sucesso! Enviamos a confirmação por celular.';
+      message = 'Sessão registrada com sucesso! Enviamos a confirmação por celular.';
     } else if (anyFailed) {
-      message = 'Consulta registrada com sucesso! Houve um problema ao enviar a confirmação automática. Se preferir, entre em contato pelo WhatsApp (11) 99278-9380.';
+      message = 'Sessão registrada com sucesso! Houve um problema ao enviar a confirmação automática. Se preferir, entre em contato pelo WhatsApp (11) 99278-9380.';
     }
 
     res.status(201).json({

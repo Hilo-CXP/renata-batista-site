@@ -1,5 +1,14 @@
 (() => {
   const panel = document.getElementById('bookingPanel');
+  panel?.addEventListener('click', (event) => {
+    const stepBtn = event.target.closest('[data-goto-step]');
+    if (!stepBtn) return;
+    const next = Number(stepBtn.dataset.gotoStep);
+    if (next >= 1 && next < state.step) {
+      state.step = next;
+      render();
+    }
+  });
   const loader = document.getElementById('bookingLoader');
 
   const state = {
@@ -15,6 +24,25 @@
 
   const DAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   let OFFICE_ADDRESS = 'R. Dr. Aureliano Barreiros, 641 — Itaquera, São Paulo — SP, 08210-450';
+  let requestedService = '';
+
+  function selectServiceByName(name) {
+    if (!name) return;
+    if (!state.services.length) {
+      requestedService = name;
+      return;
+    }
+    const match = state.services.find((service) => service.name === name);
+    if (!match) return;
+    state.serviceId = match.id;
+    state.step = 1;
+    requestedService = '';
+    if (!state.locked) render();
+  }
+
+  window.addEventListener('renata:book-service', (event) => {
+    selectServiceByName(event.detail);
+  });
 
   async function api(path, options = {}) {
     const res = await fetch(`/api/public${path}`, {
@@ -67,11 +95,19 @@
 
   function renderSteps() {
     const labels = ['Serviço', 'Data', 'Horário', 'Dados', 'Confirmar'];
-    return `<div class="booking__steps">${labels.map((l, i) => {
+    const items = labels.map((label, i) => {
       const n = i + 1;
       const cls = n === state.step ? 'active' : n < state.step ? 'done' : '';
-      return `<div class="booking__step ${cls}">${n}. ${l}</div>`;
-    }).join('')}</div>`;
+      if (n < state.step) {
+        return `<button type="button" class="booking__step ${cls}" data-goto-step="${n}">${n}. ${escapeHtml(label)}</button>`;
+      }
+      const current = n === state.step ? ' aria-current="step"' : '';
+      return `<div class="booking__step ${cls}"${current}>${n}. ${escapeHtml(label)}</div>`;
+    }).join('');
+    return `<div class="booking__steps">
+      <p class="booking__step-current">Passo ${state.step} de 5 — ${escapeHtml(labels[state.step - 1])}</p>
+      ${items}
+    </div>`;
   }
 
   function renderLocked() {
@@ -175,6 +211,7 @@
           </button>
         `).join('')}
       </div>
+      <p class="booking__hint"${state.serviceId ? ' hidden' : ''}>Escolha um serviço para continuar</p>
       <div class="booking__actions">
         <button type="button" class="btn btn--primary" id="btnNext1" ${!state.serviceId ? 'disabled' : ''}>Continuar</button>
       </div>
@@ -196,21 +233,30 @@
     panel.innerHTML = `
       ${renderSteps()}
       <label class="booking__label" for="bookDate">Escolha a data</label>
-      <input type="date" id="bookDate" class="booking__date-input" min="${minDate()}" value="${state.date}">
+      <input type="date" id="bookDate" class="booking__date-input" min="${minDate()}" value="${state.date}" aria-describedby="dateError">
+      <p class="booking__field-error" id="dateError" role="alert" hidden></p>
       <div class="booking__actions">
         <button type="button" class="btn btn--outline" id="btnBack2">Voltar</button>
         <button type="button" class="btn btn--primary" id="btnNext2">Continuar</button>
       </div>
     `;
 
-    document.getElementById('bookDate').addEventListener('change', (e) => {
+    const dateInput = document.getElementById('bookDate');
+    const dateError = document.getElementById('dateError');
+    dateInput.addEventListener('change', (e) => {
       state.date = e.target.value;
       state.slot = null;
+      dateError.hidden = true;
     });
     document.getElementById('btnBack2').addEventListener('click', () => { state.step = 1; render(); });
     document.getElementById('btnNext2').addEventListener('click', () => {
-      state.date = document.getElementById('bookDate').value;
-      if (!state.date) return alert('Selecione uma data.');
+      state.date = dateInput.value;
+      if (!state.date) {
+        dateError.hidden = false;
+        dateError.textContent = 'Selecione uma data.';
+        dateInput.focus();
+        return;
+      }
       state.step = 3;
       render();
     });
@@ -277,7 +323,7 @@
     panel.innerHTML = `
       ${renderSteps()}
       <div class="booking__summary">
-        <strong>${escapeHtml(service?.name || 'Consulta')}</strong><br>
+        <strong>${escapeHtml(service?.name || 'Sessão')}</strong><br>
         ${formatDateBR(state.date)} às ${escapeHtml(state.slot)}
       </div>
       <form id="patientForm" novalidate>
@@ -414,7 +460,7 @@
       notifyHtml = `
         <p class="booking__success-note">
           Houve um problema ao enviar a confirmação automática.
-          Sua consulta <strong>está registrada</strong>. Se precisar, fale conosco pelo WhatsApp
+          Sua sessão <strong>está registrada</strong>. Se precisar, fale conosco pelo WhatsApp
           <a href="https://wa.me/5511992789380" target="_blank" rel="noopener noreferrer">(11) 99278-9380</a>.
         </p>
         <ul class="booking__success-channels">
@@ -443,7 +489,7 @@
         <p>${escapeHtml(data.message)}</p>
         ${reference ? `<div class="booking__reference" title="Guarde este código">Ref. ${escapeHtml(reference)}</div>` : ''}
         <div class="booking__summary">
-          <strong>${escapeHtml(service?.name || 'Consulta')}</strong><br>
+          <strong>${escapeHtml(service?.name || 'Sessão')}</strong><br>
           ${attendanceLabel(state.attendanceType)} · ${formatDateBR(state.date)} às ${escapeHtml(state.slot)}<br>
           ${escapeHtml(state.patient.name)}
         </div>
@@ -496,7 +542,7 @@
     const btn = document.getElementById('btnConfirm');
     btn.disabled = true;
     fb.className = 'booking__message';
-    fb.textContent = 'Registrando sua consulta...';
+    fb.textContent = 'Registrando sua sessão...';
 
     try {
       const payload = {
@@ -551,7 +597,13 @@
       state.locked = settings.schedule_locked;
       if (practice?.address) OFFICE_ADDRESS = practice.address;
       state.services = services;
-      if (state.services.length === 1) state.serviceId = state.services[0].id;
+      if (requestedService) {
+        const match = state.services.find((service) => service.name === requestedService);
+        if (match) state.serviceId = match.id;
+        requestedService = '';
+      } else if (state.services.length === 1) {
+        state.serviceId = state.services[0].id;
+      }
       loader?.remove();
       if (state.locked) renderLocked();
       else render();

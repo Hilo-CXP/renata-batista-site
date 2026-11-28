@@ -152,11 +152,20 @@ function initSchema(database) {
     const defaults = [
       ['Psicoterapia', 'Atendimento clínico individual para adultos.', 50, 1],
       ['Arteterapia', 'Expressão emocional por meio da arte.', 50, 2],
-      ['Terapia de Casal', 'Fortalecimento da comunicação e vínculo.', 50, 3],
-      ['Terapia Infantil', 'Atendimento lúdico para crianças.', 50, 4],
+      ['Arteterapia de Casal', 'Fortalecimento da comunicação e vínculo.', 50, 3],
+      ['Arteterapia Infantil', 'Atendimento lúdico para crianças.', 50, 4],
     ];
     defaults.forEach((s) => insert.run(...s));
   }
+
+  const renameService = database.prepare('UPDATE services SET name = ? WHERE name = ?');
+  [
+    ['Terapia de Casal', 'Arteterapia de Casal'],
+    ['Terapia Infantil', 'Arteterapia Infantil'],
+  ].forEach(([from, to]) => {
+    const taken = database.prepare('SELECT id FROM services WHERE name = ?').get(to);
+    if (!taken) renameService.run(to, from);
+  });
 
   const whCount = database.prepare('SELECT COUNT(*) AS c FROM working_hours').get().c;
   if (whCount === 0) {

@@ -6,4 +6,6 @@ Thumbs.db
 node_modules/
 data/
 .env
-.cursor
+.cursor/*
+!.cursor/agents/
+!.cursor/agents/**
