@@ -25,6 +25,7 @@ import {
   sendClientConfirmations,
   sendClientReminder,
 } from '../notifications.js';
+import { clientEmailOnAdminCancel, sendClientRejection } from '../services/appointmentDecision.js';
 import { normalizeAttendance, parseServiceId } from '../utils.js';
 import { subscribe, appointmentChanged } from '../events.js';
 import { getOnlineMeetingLink } from '../config/practice.js';
@@ -597,6 +598,11 @@ router.post('/appointments/:id/cancel', authMiddleware, async (req, res) => {
 
   if (settings.notify_email) {
     await notifyCancellation(existing, settings.notify_email).catch(() => {});
+  }
+  if (clientEmailOnAdminCancel(existing.status) === 'rejection') {
+    await sendClientRejection(existing).catch((err) => {
+      console.error('[admin] falha ao enviar recusa ao cliente:', err?.message || err);
+    });
   }
   res.json(updated);
 });

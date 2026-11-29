@@ -19,6 +19,7 @@ const {
   handleDecisionHttp,
   renderDecisionPage,
   buildPublicBookingResponse,
+  clientEmailOnAdminCancel,
 } = await import('./services/appointmentDecision.js');
 
 function sampleAppointment() {
@@ -400,5 +401,47 @@ describe('pedido público', () => {
 
     const publicRoutes = readFileSync(new URL('./routes/public.js', import.meta.url), 'utf8');
     assert.equal(publicRoutes.includes('sendClientConfirmations'), false);
+  });
+});
+
+describe('cancelamento pelo painel', () => {
+  it('só avisa o cliente da recusa quando o painel cancela um pedido pendente', () => {
+    assert.equal(clientEmailOnAdminCancel('pending'), 'rejection');
+    assert.equal(clientEmailOnAdminCancel('confirmed'), null);
+    assert.equal(clientEmailOnAdminCancel('cancelled'), null);
+  });
+
+  it('a rota de cancelar do painel avisa o cliente e mantém o aviso da clínica', () => {
+    const adminRoutes = readFileSync(new URL('./routes/admin.js', import.meta.url), 'utf8');
+    const start = adminRoutes.indexOf("router.post('/appointments/:id/cancel'");
+    const end = adminRoutes.indexOf("router.post('/appointments/:id/cancel-following'");
+    const route = adminRoutes.slice(start, end);
+    assert.equal(route.includes('clientEmailOnAdminCancel(existing.status)'), true);
+    assert.equal(route.includes('sendClientRejection(existing)'), true);
+    assert.equal(route.includes('notifyCancellation(existing'), true);
+  });
+});
+
+describe('tela do cliente', () => {
+  const booking = readFileSync(new URL('../js/booking.js', import.meta.url), 'utf8');
+
+  it('mostra o pedido como solicitação que espera o aceite', () => {
+    for (const phrase of [
+      'Solicitação de agendamento enviada',
+      'Seu pedido foi enviado e a consulta só fica confirmada quando a Renata aceitar.',
+      'Enviar solicitação',
+      'Enviando sua solicitação...',
+      'Falar com o consultório',
+      'booking__summary',
+    ]) {
+      assert.equal(booking.includes(phrase), true, phrase);
+    }
+    assert.equal(booking.includes('Agendamento registrado!'), false);
+    assert.equal(booking.includes('Confirmação por e-mail enviada'), false);
+  });
+
+  it('o painel chama o status pending de Aguardando aceite', () => {
+    const admin = readFileSync(new URL('../admin/js/admin.js', import.meta.url), 'utf8');
+    assert.equal(admin.includes("pending: 'Aguardando aceite'"), true);
   });
 });

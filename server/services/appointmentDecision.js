@@ -346,6 +346,10 @@ export async function sendClientRejection(appointment) {
   });
 }
 
+export function clientEmailOnAdminCancel(previousStatus) {
+  return previousStatus === 'pending' ? 'rejection' : null;
+}
+
 export function buildPublicBookingResponse(appointment) {
   return {
     message: 'Seu pedido foi enviado e a consulta só fica confirmada quando a Renata aceitar.',

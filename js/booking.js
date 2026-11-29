@@ -431,7 +431,7 @@
       </div>
       <div class="booking__actions">
         <button type="button" class="btn btn--outline" id="btnBack5">Voltar</button>
-        <button type="button" class="btn btn--primary" id="btnConfirm">Confirmar agendamento</button>
+        <button type="button" class="btn btn--primary" id="btnConfirm">Enviar solicitação</button>
       </div>
       <p class="booking__message" id="bookFeedback" role="status" aria-live="polite"></p>
     `;
@@ -442,40 +442,7 @@
 
   function renderSuccess(data) {
     const service = state.services.find((s) => s.id === state.serviceId);
-    const n = data.notifications || {};
-    const emailSent = Boolean(n.email?.sent);
-    const mobileSent = Boolean(n.mobile?.sent);
-    const partial = Boolean(n.partialFailure);
     const reference = data.appointment?.reference_code || '';
-
-    let notifyHtml = '';
-    if (!partial && (emailSent || mobileSent)) {
-      notifyHtml = `
-        <ul class="booking__success-channels">
-          <li>${emailSent ? '✓' : '–'} Confirmação por e-mail ${emailSent ? 'enviada' : 'não enviada'}</li>
-          <li>${mobileSent ? '✓' : '–'} Confirmação por celular ${mobileSent ? 'enviada' : 'não enviada'}${n.mobile?.channel && mobileSent ? ` (${n.mobile.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'})` : ''}</li>
-        </ul>
-      `;
-    } else if (partial) {
-      notifyHtml = `
-        <p class="booking__success-note">
-          Houve um problema ao enviar a confirmação automática.
-          Sua sessão <strong>está registrada</strong>. Se precisar, fale conosco pelo WhatsApp
-          <a href="https://wa.me/5511992789380" target="_blank" rel="noopener noreferrer">(11) 99278-9380</a>.
-        </p>
-        <ul class="booking__success-channels">
-          <li>${emailSent ? '✓ E-mail enviado' : '✗ E-mail não enviado'}</li>
-          <li>${mobileSent ? '✓ Celular enviado' : '✗ Celular não enviado'}</li>
-        </ul>
-      `;
-    } else {
-      notifyHtml = `
-        <ul class="booking__success-channels">
-          <li>– Confirmação por e-mail não enviada automaticamente</li>
-          <li>– Confirmação por celular não enviada automaticamente</li>
-        </ul>
-      `;
-    }
 
     panel.innerHTML = `
       <div class="booking__success" role="status" aria-live="polite">
@@ -485,15 +452,14 @@
             <path d="M8 12.5l2.5 2.5L16 9"/>
           </svg>
         </div>
-        <h3>Agendamento registrado!</h3>
-        <p>${escapeHtml(data.message)}</p>
+        <h3>Solicitação de agendamento enviada</h3>
+        <p>Seu pedido foi enviado e a consulta só fica confirmada quando a Renata aceitar.</p>
         ${reference ? `<div class="booking__reference" title="Guarde este código">Ref. ${escapeHtml(reference)}</div>` : ''}
         <div class="booking__summary">
           <strong>${escapeHtml(service?.name || 'Sessão')}</strong><br>
           ${attendanceLabel(state.attendanceType)} · ${formatDateBR(state.date)} às ${escapeHtml(state.slot)}<br>
           ${escapeHtml(state.patient.name)}
         </div>
-        ${notifyHtml}
         <a href="#contato" class="btn btn--outline btn--full">Falar com o consultório</a>
       </div>
     `;
@@ -542,7 +508,7 @@
     const btn = document.getElementById('btnConfirm');
     btn.disabled = true;
     fb.className = 'booking__message';
-    fb.textContent = 'Registrando sua sessão...';
+    fb.textContent = 'Enviando sua solicitação...';
 
     try {
       const payload = {

@@ -132,7 +132,7 @@
 
   function statusLabel(s) {
     return {
-      pending: 'Pendente',
+      pending: 'Aguardando aceite',
       confirmed: 'Confirmada',
       completed: 'Concluída',
       cancelled: 'Cancelada',
