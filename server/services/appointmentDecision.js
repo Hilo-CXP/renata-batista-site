@@ -1,5 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { PRACTICE } from '../config/practice.js';
 import { getJwtSecret } from '../secrets.js';
+import { escapeHtml, formatDateBR, formatPhoneDisplay } from '../utils.js';
+import { sendEmail } from './emailService.js';
+import { sendWhatsApp } from './messagingService.js';
 
 const TIME_ZONE = 'America/Sao_Paulo';
 const ACTIONS = new Set(['accept', 'reject']);
@@ -115,4 +119,124 @@ export function applyDecision(db, { appointmentId, action, now }) {
     outcome: action === 'accept' ? 'accepted' : 'rejected',
     appointment,
   };
+}
+
+function siteBaseUrl() {
+  return (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, '');
+}
+
+function appointmentWhen(appointment) {
+  return `${formatDateBR(appointment.date)} às ${appointment.start_time}`;
+}
+
+function attendanceLabel(type) {
+  return type === 'online' ? 'Online' : 'Presencial';
+}
+
+export function buildDecisionUrls(appointment) {
+  const base = siteBaseUrl();
+  const acceptToken = createDecisionToken({ appointmentId: appointment.id, action: 'accept' });
+  const rejectToken = createDecisionToken({ appointmentId: appointment.id, action: 'reject' });
+  return {
+    acceptUrl: `${base}/agendamento/decisao?token=${acceptToken}`,
+    rejectUrl: `${base}/agendamento/decisao?token=${rejectToken}`,
+  };
+}
+
+export function buildClinicRequestEmail(appointment, urls) {
+  const when = appointmentWhen(appointment);
+  const subject = `Solicitação de agendamento — ${appointment.patient_name}`;
+  const text = [
+    'Há uma solicitação de agendamento para aceite.',
+    '',
+    `Paciente: ${appointment.patient_name}`,
+    `Telefone: ${formatPhoneDisplay(appointment.patient_phone)}`,
+    appointment.patient_email ? `E-mail: ${appointment.patient_email}` : '',
+    appointment.service_name ? `Serviço: ${appointment.service_name}` : '',
+    `Atendimento: ${attendanceLabel(appointment.attendance_type)}`,
+    `Data/hora: ${when}`,
+    appointment.reference_code ? `Referência: ${appointment.reference_code}` : '',
+    '',
+    `Aceitar: ${urls.acceptUrl}`,
+    `Recusar: ${urls.rejectUrl}`,
+  ].filter(Boolean).join('\n');
+
+  const html = [
+    '<p>Há uma solicitação de agendamento para aceite.</p>',
+    `<p>Paciente: ${escapeHtml(appointment.patient_name)}</p>`,
+    `<p>Telefone: ${escapeHtml(formatPhoneDisplay(appointment.patient_phone))}</p>`,
+    appointment.patient_email ? `<p>E-mail: ${escapeHtml(appointment.patient_email)}</p>` : '',
+    appointment.service_name ? `<p>Serviço: ${escapeHtml(appointment.service_name)}</p>` : '',
+    `<p>Atendimento: ${escapeHtml(attendanceLabel(appointment.attendance_type))}</p>`,
+    `<p>Data/hora: ${escapeHtml(when)}</p>`,
+    appointment.reference_code ? `<p>Referência: ${escapeHtml(appointment.reference_code)}</p>` : '',
+    `<p>Aceitar: <a href="${escapeHtml(urls.acceptUrl)}">${escapeHtml(urls.acceptUrl)}</a></p>`,
+    `<p>Recusar: <a href="${escapeHtml(urls.rejectUrl)}">${escapeHtml(urls.rejectUrl)}</a></p>`,
+  ].filter(Boolean).join('\n');
+
+  return { subject, text, html };
+}
+
+export function buildClinicRequestWhatsApp(appointment) {
+  return `Solicitação de agendamento: ${appointment.patient_name} — ${appointmentWhen(appointment)}. Aceite ou recuse pelo e-mail.`;
+}
+
+export function buildClientRejectionEmail(appointment) {
+  const when = appointmentWhen(appointment);
+  const subject = `Horário não aceito — ${when}`;
+  const text = [
+    `Olá, ${appointment.patient_name}.`,
+    '',
+    'A Renata não pôde aceitar o horário pedido.',
+    '',
+    `Data/hora: ${when}`,
+    appointment.reference_code ? `Referência: ${appointment.reference_code}` : '',
+    appointment.service_name ? `Serviço: ${appointment.service_name}` : '',
+    '',
+    'Se quiser outro horário, responda este e-mail ou fale pelo WhatsApp.',
+  ].filter(Boolean).join('\n');
+
+  const html = [
+    `<p>Olá, ${escapeHtml(appointment.patient_name)}.</p>`,
+    '<p>A Renata não pôde aceitar o horário pedido.</p>',
+    `<p>Data/hora: ${escapeHtml(when)}</p>`,
+    appointment.reference_code ? `<p>Referência: ${escapeHtml(appointment.reference_code)}</p>` : '',
+    appointment.service_name ? `<p>Serviço: ${escapeHtml(appointment.service_name)}</p>` : '',
+    '<p>Se quiser outro horário, responda este e-mail ou fale pelo WhatsApp.</p>',
+  ].filter(Boolean).join('\n');
+
+  return { subject, text, html };
+}
+
+export async function sendClientRejection(appointment) {
+  if (!appointment?.patient_email) {
+    return { sent: false, reason: 'missing_email' };
+  }
+  const email = buildClientRejectionEmail(appointment);
+  return sendEmail({
+    to: appointment.patient_email,
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+  });
+}
+
+export async function notifyClinicBookingRequest(appointment, notifyEmail) {
+  const urls = buildDecisionUrls(appointment);
+  const email = buildClinicRequestEmail(appointment, urls);
+  const whatsappText = buildClinicRequestWhatsApp(appointment);
+  const tasks = [];
+  if (notifyEmail) {
+    tasks.push(sendEmail({
+      to: notifyEmail,
+      subject: email.subject,
+      text: email.text,
+      html: email.html,
+    }));
+  }
+  const clinicNumber = (process.env.WHATSAPP_NOTIFY_NUMBER || PRACTICE.phoneE164).replace(/\D/g, '');
+  if (clinicNumber) {
+    tasks.push(sendWhatsApp(clinicNumber, whatsappText));
+  }
+  await Promise.allSettled(tasks);
 }
