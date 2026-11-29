@@ -8,6 +8,7 @@ import {
   formatPhoneDisplay,
   normalizePhoneE164,
 } from '../utils.js';
+import { recurrenceNotice } from '../recurrence.js';
 
 function attendanceLabel(type) {
   return type === 'online' ? 'Online' : 'Presencial';
@@ -57,6 +58,11 @@ export function buildClientConfirmationEmail(appointment) {
   const whenDate = formatDateBR(appointment.date);
   const location = buildLocationBlock(appointment);
   const instructions = buildInstructions(appointment);
+  const repeatLine = recurrenceNotice({
+    frequency: appointment.recurrence,
+    startDate: appointment.date,
+    untilDate: appointment.recurrence_until,
+  });
   const siteUrl = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/$/, '');
   const name = escapeHtml(appointment.patient_name);
   const service = escapeHtml(appointment.service_name || 'Sessão');
@@ -73,6 +79,7 @@ export function buildClientConfirmationEmail(appointment) {
     `Tipo: ${typeLabel}`,
     `Data: ${whenDate}`,
     `Horário: ${appointment.start_time}`,
+    ...(repeatLine ? [repeatLine] : []),
     `${location.label}: ${location.text}`,
     '',
     'Orientações importantes:',
@@ -129,6 +136,7 @@ export function buildClientConfirmationEmail(appointment) {
                     <div><strong style="color:#2d1b4e;">Tipo:</strong> ${typeLabel}</div>
                     <div><strong style="color:#2d1b4e;">Data:</strong> ${whenDate}</div>
                     <div><strong style="color:#2d1b4e;">Horário:</strong> ${escapeHtml(appointment.start_time)}</div>
+                    ${repeatLine ? `<div style="margin-top:8px;">${escapeHtml(repeatLine)}</div>` : ''}
                     <div style="margin-top:8px;"><strong style="color:#2d1b4e;">${escapeHtml(location.label)}:</strong><br>${location.html}</div>
                   </td>
                 </tr>
@@ -177,9 +185,16 @@ export function buildClientMobileMessage(appointment) {
   const typeLabel = attendanceLabel(appointment.attendance_type);
   const ref = appointment.reference_code ? `\n🔖 Ref: ${appointment.reference_code}` : '';
 
+  const repeatLine = recurrenceNotice({
+    frequency: appointment.recurrence,
+    startDate: appointment.date,
+    untilDate: appointment.recurrence_until,
+  });
+
   return [
     `Olá, ${appointment.patient_name}! Sua sessão com ${PRACTICE.psychologistName} está confirmada.`,
     `📅 ${whenDate} às ${appointment.start_time}`,
+    ...(repeatLine ? [repeatLine] : []),
     `🩺 ${typeLabel}${appointment.service_name ? ` — ${appointment.service_name}` : ''}`,
     `📍 ${location.label}: ${location.text}${ref}`,
     `Dúvidas ou remarcação: ${PRACTICE.phoneDisplay} / ${PRACTICE.email}`,
@@ -271,8 +286,9 @@ export async function sendClientConfirmations(appointment, { force = false } = {
     return result;
   }
 
-  const emailPayload = buildClientConfirmationEmail(fresh);
-  const mobileText = buildClientMobileMessage(fresh);
+  const payload = attachSeriesUntil(fresh);
+  const emailPayload = buildClientConfirmationEmail(payload);
+  const mobileText = buildClientMobileMessage(payload);
 
   // Dedup só após envio bem-sucedido; force=true (admin) permite reenvio.
   // confirmation_email_sent_at começa NULL — não bloqueia o primeiro envio.
@@ -374,17 +390,24 @@ export async function sendClientReminder(appointment) {
 
 /** Notifica a clínica sobre novo agendamento (não bloqueia o cliente). */
 export async function notifyClinicNewBooking(appointment, notifyEmail) {
-  const when = `${formatDateBR(appointment.date)} às ${appointment.start_time}`;
-  const subject = `Nova consulta agendada — ${appointment.patient_name}`;
+  const withSeries = attachSeriesUntil(appointment);
+  const when = `${formatDateBR(withSeries.date)} às ${withSeries.start_time}`;
+  const repeatLine = recurrenceNotice({
+    frequency: withSeries.recurrence,
+    startDate: withSeries.date,
+    untilDate: withSeries.recurrence_until,
+  });
+  const subject = `Nova consulta agendada — ${withSeries.patient_name}`;
   const text = [
     'Nova consulta confirmada no site:',
     '',
-    `Paciente: ${appointment.patient_name}`,
+    `Paciente: ${withSeries.patient_name}`,
     `Telefone: ${formatPhoneDisplay(appointment.patient_phone)}`,
     appointment.patient_email ? `E-mail: ${appointment.patient_email}` : '',
     appointment.service_name ? `Serviço: ${appointment.service_name}` : '',
     `Atendimento: ${attendanceLabel(appointment.attendance_type)}`,
     `Data/hora: ${when}`,
+    repeatLine || '',
     '',
     'Acesse o painel administrativo para gerenciar.',
   ].filter(Boolean).join('\n');
@@ -403,15 +426,32 @@ export async function notifyClinicNewBooking(appointment, notifyEmail) {
   await Promise.allSettled(tasks);
 }
 
-export async function notifyClinicCancellation(appointment, notifyEmail) {
+function attachSeriesUntil(appointment) {
+  if (!appointment?.series_id) return appointment;
+  if (appointment.recurrence !== 'weekly' && appointment.recurrence !== 'biweekly') return appointment;
+  const last = getDb().prepare(`
+    SELECT MAX(date) AS until_date
+    FROM appointments
+    WHERE series_id = ? AND status IN ('pending', 'confirmed')
+  `).get(appointment.series_id);
+  return { ...appointment, recurrence_until: last?.until_date || null };
+}
+
+export async function notifyClinicCancellation(appointment, notifyEmail, { count = 1 } = {}) {
   const when = `${formatDateBR(appointment.date)} às ${appointment.start_time}`;
   const subject = `Consulta cancelada — ${appointment.patient_name}`;
-  const text = `A consulta de ${appointment.patient_name} (${when}) foi cancelada.`;
+  const seriesNote = count > 2
+    ? ` As outras ${count - 1} consultas seguintes da mesma série também foram canceladas.`
+    : count === 2
+      ? ' A consulta seguinte da mesma série também foi cancelada.'
+      : '';
+  const text = `A consulta de ${appointment.patient_name} (${when}) foi cancelada.${seriesNote}`;
   const tasks = [];
   if (notifyEmail) tasks.push(sendEmail({ to: notifyEmail, subject, text }));
   const clinicNumber = (process.env.WHATSAPP_NOTIFY_NUMBER || PRACTICE.phoneE164).replace(/\D/g, '');
   if (clinicNumber) {
-    tasks.push(sendWhatsApp(clinicNumber, `❌ Cancelamento: ${appointment.patient_name} — ${when}`));
+    const extra = count > 1 ? ` Série: ${count} consultas canceladas a partir desta data.` : '';
+    tasks.push(sendWhatsApp(clinicNumber, `❌ Cancelamento: ${appointment.patient_name} — ${when}.${extra}`));
   }
   await Promise.allSettled(tasks);
 }

@@ -74,7 +74,8 @@
     el.textContent = message;
     el.hidden = false;
     clearTimeout(notify.timer);
-    notify.timer = setTimeout(() => { el.hidden = true; }, 5000);
+    const ms = Math.min(20000, 4000 + String(message).length * 45);
+    notify.timer = setTimeout(() => { el.hidden = true; }, ms);
   }
 
   function askConfirm(message, { danger = false } = {}) {
@@ -155,6 +156,75 @@
     return type === 'online' ? 'Online' : 'Presencial';
   }
 
+  const WEEKDAY_LONG = [
+    'domingo', 'segunda-feira', 'terça-feira', 'quarta-feira',
+    'quinta-feira', 'sexta-feira', 'sábado',
+  ];
+  const MAX_SERIES = 52;
+
+  function weekdayName(isoDate) {
+    const [year, month, day] = isoDate.split('-').map(Number);
+    return WEEKDAY_LONG[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  }
+
+  function addIsoDays(isoDate, days) {
+    const [year, month, day] = isoDate.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  }
+
+  function expandSeriesDates(startDate, frequency, until) {
+    const step = frequency === 'weekly' ? 7 : frequency === 'biweekly' ? 14 : null;
+    if (!step) {
+      const err = new Error('INVALID_RECURRENCE');
+      err.code = 'INVALID_RECURRENCE';
+      throw err;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
+      const err = new Error('INVALID_DATE');
+      err.code = 'INVALID_DATE';
+      throw err;
+    }
+    if (until < startDate) {
+      const err = new Error('UNTIL_BEFORE_START');
+      err.code = 'UNTIL_BEFORE_START';
+      throw err;
+    }
+    const dates = [];
+    let cursor = startDate;
+    while (cursor <= until) {
+      if (dates.length >= MAX_SERIES) {
+        const err = new Error('TOO_MANY');
+        err.code = 'TOO_MANY';
+        throw err;
+      }
+      dates.push(cursor);
+      cursor = addIsoDays(cursor, step);
+    }
+    return dates;
+  }
+
+  function seriesPhrase(frequency, startDate) {
+    const day = weekdayName(startDate);
+    if (frequency === 'weekly') return `cada ${day}`;
+    if (frequency === 'biweekly') return `a cada duas semanas, cada ${day}`;
+    return '';
+  }
+
+  function seriesTag(appt) {
+    if (appt.recurrence === 'weekly') return '<span class="series-tag">Semanal</span>';
+    if (appt.recurrence === 'biweekly') return '<span class="series-tag">Quinzenal</span>';
+    return '';
+  }
+
+  const SERIES_ERRORS = {
+    INVALID_RECURRENCE: 'Repetição inválida.',
+    INVALID_DATE: 'Informe uma data final válida.',
+    UNTIL_BEFORE_START: 'A data final precisa ser no dia da primeira consulta ou depois.',
+    TOO_MANY: 'Esse período gera mais de 52 consultas. Escolha uma data final mais próxima.',
+  };
+
   function apptForm(appt = {}) {
     const attendance = appt.attendance_type || 'presencial';
     const svcOpts = state.services.map((s) =>
@@ -178,6 +248,7 @@
         <div class="field"><label>Link da reunião (online)</label><input name="meeting_link" type="url" placeholder="https://..." value="${escapeHtml(appt.meeting_link || '')}"></div>
         <div class="field"><label>Data *</label><input name="date" type="date" value="${appt.date || state.selectedDate}" required></div>
         <div class="field"><label>Horário *</label><input name="start_time" type="time" value="${appt.start_time || ''}" required></div>
+        ${repeatFields(appt)}
         <div class="field"><label>Status</label>
           <select name="status">
             ${statuses.map((s) => `<option value="${s}" ${appt.status === s ? 'selected' : ''}>${statusLabel(s)}</option>`).join('')}
@@ -189,6 +260,73 @@
     `;
   }
 
+  function repeatFields(appt) {
+    if (appt.id) {
+      if (!appt.series_id) return '';
+      const kind = appt.recurrence === 'biweekly' ? 'quinzenal' : 'semanal';
+      return `<p class="field-hint">Esta consulta faz parte de uma série ${kind}. Salvar aqui muda só este dia.</p>`;
+    }
+    return `
+      <div class="field">
+        <label>Repetir</label>
+        <select name="recurrence">
+          <option value="">Não se repete</option>
+          <option value="weekly">Semanal</option>
+          <option value="biweekly">Quinzenal</option>
+        </select>
+      </div>
+      <div class="field" id="repeatUntilField" hidden>
+        <label>Até</label>
+        <input name="recurrence_until" type="date">
+        <p class="field-hint" id="recurrencePreview"></p>
+      </div>
+    `;
+  }
+
+  function bindRecurrenceFields(form) {
+    const dateInput = form.querySelector('[name="date"]');
+    const select = form.querySelector('[name="recurrence"]');
+    const untilWrap = form.querySelector('#repeatUntilField');
+    const untilInput = form.querySelector('[name="recurrence_until"]');
+    const preview = form.querySelector('#recurrencePreview');
+    if (!select || !untilWrap) return;
+    let untilTouched = false;
+
+    const refresh = () => {
+      const start = dateInput.value;
+      const frequency = select.value;
+      const day = start ? weekdayName(start) : '…';
+      select.options[1].textContent = `Semanal: cada ${day}`;
+      select.options[2].textContent = `Quinzenal: a cada duas semanas, cada ${day}`;
+      const repeating = frequency === 'weekly' || frequency === 'biweekly';
+      untilWrap.hidden = !repeating;
+      untilInput.required = repeating;
+      if (!repeating) {
+        preview.textContent = '';
+        return;
+      }
+      if (start && (!untilTouched || !untilInput.value || untilInput.value < start)) {
+        untilInput.value = addIsoDays(start, 84);
+        untilTouched = false;
+      }
+      try {
+        const dates = expandSeriesDates(start, frequency, untilInput.value);
+        const noun = dates.length === 1 ? 'consulta' : 'consultas';
+        preview.textContent = `${dates.length} ${noun}, ${seriesPhrase(frequency, start)}, até ${fmtBR(dates[dates.length - 1])}. O site deixa esses horários ocupados.`;
+      } catch (err) {
+        preview.textContent = SERIES_ERRORS[err.code] || 'Não foi possível calcular a repetição.';
+      }
+    };
+
+    select.addEventListener('change', refresh);
+    dateInput.addEventListener('change', refresh);
+    untilInput.addEventListener('change', () => {
+      untilTouched = true;
+      refresh();
+    });
+    refresh();
+  }
+
   async function saveAppt(e, id) {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -197,11 +335,41 @@
     body.service_id = parseServiceId(body.service_id);
     if (body.service_id === null) delete body.service_id;
     body.notes = (fd.get('notes') || '').trim() || null;
+    if (id || !body.recurrence) {
+      delete body.recurrence;
+      delete body.recurrence_until;
+    } else {
+      let dates;
+      try {
+        dates = expandSeriesDates(body.date, body.recurrence, body.recurrence_until);
+      } catch (err) {
+        notify(SERIES_ERRORS[err.code] || 'Não foi possível calcular a repetição.');
+        return;
+      }
+      if (dates.length > 1) {
+        const ok = await askConfirm(
+          `Criar ${dates.length} consultas, ${seriesPhrase(body.recurrence, body.date)}, até ${fmtBR(dates[dates.length - 1])}? Os horários que já estiverem ocupados serão pulados.`
+        );
+        if (!ok) return;
+      }
+    }
     try {
-      if (id) await api(`/appointments/${id}`, { method: 'PUT', body: JSON.stringify(body) });
-      else await api('/appointments', { method: 'POST', body: JSON.stringify(body) });
+      const saved = id
+        ? await api(`/appointments/${id}`, { method: 'PUT', body: JSON.stringify(body) })
+        : await api('/appointments', { method: 'POST', body: JSON.stringify(body) });
       closeModal();
       await render();
+      const skipped = saved.series?.skipped || [];
+      if (saved.series && (saved.series.created_count > 1 || skipped.length)) {
+        const count = saved.series.created_count;
+        let msg = count === 1
+          ? '1 consulta criada.'
+          : `${count} consultas criadas. Esses horários ficam ocupados no site.`;
+        if (skipped.length) {
+          msg += `\nNão criadas, horário ocupado:\n${skipped.map((item) => fmtBR(item.date)).join('\n')}`;
+        }
+        notify(msg);
+      }
     } catch (err) {
       let msg = err.message;
       if (err.suggestions?.length) {
@@ -221,7 +389,9 @@
 
   function showApptModal(appt = {}) {
     openModal(apptForm(appt));
-    document.getElementById('apptForm').addEventListener('submit', (e) => saveAppt(e, appt.id));
+    const form = document.getElementById('apptForm');
+    form.addEventListener('submit', (e) => saveAppt(e, appt.id));
+    if (!appt.id) bindRecurrenceFields(form);
   }
 
   /* ---- Calendar views ---- */
@@ -341,6 +511,7 @@
               <strong>${a.start_time}</strong> ${escapeHtml(a.patient_name)}
               <span class="status status-${a.status}">${statusLabel(a.status)}</span>
               <span class="attendance-tag attendance-tag--${a.attendance_type || 'presencial'}">${attendanceLabel(a.attendance_type)}</span>
+              ${seriesTag(a)}
             </div>
           `).join('') || '<span style="font-size:0.75rem;color:#999">—</span>'}
         </div>`;
@@ -365,7 +536,8 @@
         ${appts.length ? appts.map((a) => `
           <div class="card ${apptChipClass(a)}" data-appt="${a.id}" style="cursor:pointer">
             <strong>${a.start_time} – ${a.end_time}</strong> · ${escapeHtml(a.patient_name)}
-            <span class="attendance-tag attendance-tag--${a.attendance_type || 'presencial'}">${attendanceLabel(a.attendance_type)}</span><br>
+            <span class="attendance-tag attendance-tag--${a.attendance_type || 'presencial'}">${attendanceLabel(a.attendance_type)}</span>
+            ${seriesTag(a)}<br>
             <small>${escapeHtml(a.patient_phone)} ${a.service_name ? '· ' + escapeHtml(a.service_name) : ''}</small>
             <span class="status status-${a.status}">${statusLabel(a.status)}</span>
           </div>
@@ -427,6 +599,7 @@
       <p>
         ${appt.reference_code ? `<strong>Referência:</strong> ${escapeHtml(appt.reference_code)}<br>` : ''}
         <strong>Data:</strong> ${fmtBR(appt.date)} às ${escapeHtml(appt.start_time)}–${escapeHtml(appt.end_time)}<br>
+        ${appt.recurrence ? `<strong>Repetição:</strong> ${escapeHtml(seriesPhrase(appt.recurrence, appt.date))}<br>` : ''}
         <strong>Atendimento:</strong> ${attendanceLabel(appt.attendance_type)}<br>
         ${appt.meeting_link ? `<strong>Link:</strong> <a href="${escapeHtml(appt.meeting_link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(appt.meeting_link)}</a><br>` : ''}
         <strong>Telefone:</strong> ${escapeHtml(appt.patient_phone)}<br>
@@ -445,6 +618,7 @@
         ${canAct ? `<button class="btn btn--outline btn--sm" id="rescheduleAppt">Reagendar</button>` : ''}
         ${canAct ? `<button class="btn btn--outline btn--sm" id="completeAppt">Marcar concluída</button>` : ''}
         ${appt.status !== 'cancelled' ? `<button class="btn btn--outline btn--sm btn--warn" id="cancelAppt">Cancelar</button>` : ''}
+        ${appt.series_id && canAct ? `<button class="btn btn--outline btn--sm btn--warn" id="cancelFollowing">Cancelar esta e as seguintes</button>` : ''}
         <button class="btn btn--outline btn--sm" id="resendConfirm">Reenviar confirmação</button>
         ${canAct ? `<button class="btn btn--outline btn--sm" id="sendReminder">Enviar lembrete</button>` : ''}
         <button class="btn btn--danger btn--sm" id="deleteAppt">Excluir</button>
@@ -476,6 +650,20 @@
       await api(`/appointments/${appt.id}/cancel`, { method: 'POST' });
       closeModal();
       render();
+    });
+
+    document.getElementById('cancelFollowing')?.addEventListener('click', async () => {
+      if (!(await askConfirm('Cancelar esta consulta e todas as seguintes desta série? As anteriores permanecem na agenda.'))) return;
+      try {
+        const result = await api(`/appointments/${appt.id}/cancel-following`, { method: 'POST' });
+        closeModal();
+        await render();
+        notify(result.cancelled === 1
+          ? '1 consulta cancelada.'
+          : `${result.cancelled} consultas canceladas.`);
+      } catch (err) {
+        notify(err.message);
+      }
     });
 
     document.getElementById('resendConfirm')?.addEventListener('click', async () => {
@@ -546,7 +734,7 @@
 
   async function renderAppointments() {
     const from = fmtDate(new Date(Date.now() - 30 * 86400000));
-    const to = fmtDate(new Date(Date.now() + 90 * 86400000));
+    const to = fmtDate(new Date(Date.now() + 370 * 86400000));
     await loadAppointments(from, to);
 
     const rows = [...state.appointments].sort((a, b) => {
@@ -565,7 +753,7 @@
           <tbody>${rows.map((a) => `
             <tr class="${a.status === 'cancelled' ? 'row-cancelled' : ''}">
               <td><code>${escapeHtml(a.reference_code || '—')}</code></td>
-              <td>${fmtBR(a.date)}</td>
+              <td>${fmtBR(a.date)}${seriesTag(a)}</td>
               <td>${a.start_time}</td>
               <td><button class="btn btn--outline btn--sm" data-view="${a.id}">${escapeHtml(a.patient_name)}</button></td>
               <td><span class="attendance-tag attendance-tag--${a.attendance_type || 'presencial'}">${attendanceLabel(a.attendance_type)}</span></td>
@@ -743,15 +931,17 @@
 
       <div class="card">
         <h2>Bloquear horário específico</h2>
-        <form id="blockForm" style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end">
-          <div class="field" style="margin:0"><label>Data</label><input name="date" type="date" required></div>
-          <div class="field" style="margin:0"><label>Início</label><input name="start_time" type="time" required></div>
-          <div class="field" style="margin:0"><label>Motivo</label><input name="reason"></div>
+        <p class="block-form__hint">Informe início e fim. Nesse intervalo a cliente não consegue marcar consulta.</p>
+        <form id="blockForm" class="block-form">
+          <div class="field"><label>Data</label><input name="date" type="date" required></div>
+          <div class="field"><label>Início</label><input name="start_time" type="time" required></div>
+          <div class="field"><label>Fim</label><input name="end_time" type="time" required></div>
+          <div class="field"><label>Motivo</label><input name="reason" placeholder="Reunião, compromisso..."></div>
           <button type="submit" class="btn btn--primary btn--sm">Bloquear</button>
         </form>
         ${blocked.length ? `<ul style="margin-top:16px;font-size:0.85rem">${blocked.slice(0, 20).map((b) => `
           <li style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-            ${fmtBR(b.date)} ${b.start_time} ${b.reason ? '— ' + b.reason : ''}
+            ${fmtBR(b.date)} ${String(b.start_time).slice(0, 5)}${b.end_time ? '–' + String(b.end_time).slice(0, 5) : ''} ${b.reason ? '— ' + escapeHtml(b.reason) : ''}
             <button class="btn btn--danger btn--sm" data-del-block="${b.id}">×</button>
           </li>
         `).join('')}</ul>` : ''}
@@ -808,8 +998,22 @@
     document.getElementById('blockForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      await api('/blocked-slots', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd)) });
-      renderSettings();
+      const start = String(fd.get('start_time') || '');
+      const end = String(fd.get('end_time') || '');
+      if (!end || end <= start) {
+        notify('O fim precisa ser depois do início.');
+        return;
+      }
+      try {
+        const saved = await api('/blocked-slots', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd)) });
+        const kept = Number(saved.existing_appointments) || 0;
+        notify(kept
+          ? `Horário bloqueado. ${kept} consulta(s) já marcada(s) nesse intervalo continua(m) na agenda.`
+          : 'Horário bloqueado. A cliente não consegue agendar nesse intervalo.');
+        renderSettings();
+      } catch (err) {
+        notify(err.message || 'Não foi possível bloquear o horário.');
+      }
     });
 
     content.querySelectorAll('[data-del-break]').forEach((btn) => {

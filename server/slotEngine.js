@@ -103,7 +103,9 @@ export function getAvailableSlots(dateStr) {
     })),
     ...blocked.map((b) => ({
       start: timeToMinutes(b.start_time),
-      end: timeToMinutes(b.end_time || b.start_time) + duration,
+      end: b.end_time
+        ? timeToMinutes(b.end_time)
+        : timeToMinutes(b.start_time) + duration,
     })),
     ...booked.map((b) => ({
       start: timeToMinutes(b.start_time),

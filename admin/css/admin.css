@@ -41,7 +41,9 @@ body {
   right: 24px;
   bottom: 24px;
   z-index: 300;
-  max-width: 360px;
+  max-width: 420px;
+  max-height: 50vh;
+  overflow: auto;
   padding: 14px 16px;
   border-radius: 12px;
   background: var(--purple-dark);
@@ -416,7 +418,38 @@ tr:hover td { background: rgba(243,238,249,0.5); }
   color: #1565c0;
 }
 
+.series-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  vertical-align: middle;
+  background: #f3eef9;
+  color: #4a3070;
+}
+
+.field-hint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-light);
+}
+
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.block-form {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.15fr) minmax(110px, 0.8fr) minmax(110px, 0.8fr) minmax(140px, 1.2fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.block-form .field { margin: 0; }
+.block-form__hint {
+  margin: -8px 0 14px;
+  font-size: 0.85rem;
+  color: var(--text-light);
+}
 .wh-row { display: grid; grid-template-columns: 80px 1fr 1fr 60px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
 
 /* Modal */
@@ -450,5 +483,10 @@ tr:hover td { background: rgba(243,238,249,0.5); }
   .main { margin-left: 0; }
   .menu-btn { display: block; }
   .settings-grid { grid-template-columns: 1fr; }
+  .block-form { grid-template-columns: 1fr 1fr; }
   .cal-month .cal-day { min-height: 48px; font-size: 0.7rem; }
+}
+
+@media (max-width: 560px) {
+  .block-form { grid-template-columns: 1fr; }
 }

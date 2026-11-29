@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
@@ -27,6 +28,7 @@ import {
 import { normalizeAttendance, parseServiceId } from '../utils.js';
 import { subscribe, appointmentChanged } from '../events.js';
 import { getOnlineMeetingLink } from '../config/practice.js';
+import { expandRecurrenceDates, splitRecurrenceDates } from '../recurrence.js';
 
 const router = Router();
 
@@ -39,6 +41,27 @@ const loginLimiter = rateLimit({
 });
 
 const VALID_STATUSES = new Set(['pending', 'confirmed', 'cancelled', 'completed', 'rescheduled']);
+
+const RECURRENCE_ERRORS = {
+  INVALID_RECURRENCE: 'Repetição inválida',
+  INVALID_DATE: 'Data inválida',
+  UNTIL_BEFORE_START: 'A data final precisa ser no dia da primeira consulta ou depois',
+  TOO_MANY: 'Esse período gera mais de 52 consultas. Escolha uma data final mais próxima.',
+};
+
+function parseRecurrence(value) {
+  if (value === undefined || value === null || value === '' || value === 'none') return null;
+  if (value === 'weekly' || value === 'biweekly') return value;
+  const err = new Error('INVALID_RECURRENCE');
+  err.code = 'INVALID_RECURRENCE';
+  throw err;
+}
+
+function isUniqueSlotError(err) {
+  const message = String(err?.message || '');
+  return message.includes('idx_appointments_active_slot')
+    || message.includes('UNIQUE constraint failed: appointments.date');
+}
 
 function actorFrom(req) {
   return {
@@ -168,6 +191,25 @@ router.post('/appointments', authMiddleware, async (req, res) => {
     return res.status(400).json({ error: 'Status inválido' });
   }
 
+  let recurrence = null;
+  let dates = [date];
+  try {
+    recurrence = parseRecurrence(req.body.recurrence);
+    if (recurrence) {
+      const until = typeof req.body.recurrence_until === 'string'
+        ? req.body.recurrence_until.trim()
+        : '';
+      if (!until) {
+        return res.status(400).json({ error: 'Informe até quando a consulta se repete' });
+      }
+      dates = expandRecurrenceDates(date, recurrence, until);
+    }
+  } catch (err) {
+    const message = RECURRENCE_ERRORS[err.code];
+    if (message) return res.status(400).json({ error: message, code: err.code });
+    throw err;
+  }
+
   let serviceName = null;
   let duration = settings.session_duration_minutes;
   if (parsedServiceId) {
@@ -179,66 +221,105 @@ router.post('/appointments', authMiddleware, async (req, res) => {
   }
   const endTime = minutesToTime(timeToMinutes(start_time) + duration);
   const notesValue = notes?.trim() ? String(notes).trim().slice(0, 1000) : null;
+  const meetingLink = parsedAttendance === 'online'
+    ? (req.body.meeting_link?.trim() || getOnlineMeetingLink() || null)
+    : null;
 
   try {
-    const appointment = transaction(() => {
-      if (status === 'pending' || status === 'confirmed') {
-        const taken = db.prepare(`
-          SELECT id FROM appointments
-          WHERE date = ? AND start_time = ? AND status IN ('pending', 'confirmed')
-        `).get(date, start_time);
-        if (taken) throw Object.assign(new Error('SLOT_TAKEN'), { code: 'SLOT_TAKEN' });
-      }
+    const result = transaction(() => {
+      const occupiesSlot = status === 'pending' || status === 'confirmed';
+      const plan = occupiesSlot
+        ? splitRecurrenceDates(
+          dates,
+          db.prepare(`
+            SELECT date FROM appointments
+            WHERE start_time = ?
+              AND status IN ('pending', 'confirmed')
+              AND date >= ?
+              AND date <= ?
+          `).all(start_time, dates[0], dates[dates.length - 1]).map((row) => row.date)
+        )
+        : { create: dates, skipped: [] };
 
-      db.prepare(`
+      const seriesId = plan.create.length > 1 ? randomUUID() : null;
+      const recurrenceValue = seriesId ? recurrence : null;
+      const insert = db.prepare(`
         INSERT INTO appointments
           (patient_name, patient_email, patient_phone, service_id, service_name,
-           date, start_time, end_time, status, attendance_type, meeting_link, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        patient_name.trim(),
-        patient_email?.trim() || null,
-        patient_phone.trim(),
-        parsedServiceId,
-        serviceName,
-        date,
-        start_time,
-        endTime,
-        status,
-        parsedAttendance,
-        parsedAttendance === 'online'
-          ? (req.body.meeting_link?.trim() || getOnlineMeetingLink() || null)
-          : null,
-        notesValue
-      );
-      const newId = lastInsertId(db);
-      const code = buildReferenceCode(newId, date);
-      db.prepare('UPDATE appointments SET reference_code = ? WHERE id = ?').run(code, newId);
+           date, start_time, end_time, status, attendance_type, meeting_link, notes,
+           series_id, recurrence)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
 
-      logAppointmentAudit(db, {
-        appointmentId: newId,
-        action: 'created',
-        actor,
-        actorId,
-        details: { source: 'admin', date, start_time, status },
-      });
+      const created = [];
+      for (const day of plan.create) {
+        insert.run(
+          patient_name.trim(),
+          patient_email?.trim() || null,
+          patient_phone.trim(),
+          parsedServiceId,
+          serviceName,
+          day,
+          start_time,
+          endTime,
+          status,
+          parsedAttendance,
+          meetingLink,
+          notesValue,
+          seriesId,
+          recurrenceValue
+        );
+        const newId = lastInsertId(db);
+        const code = buildReferenceCode(newId, day);
+        db.prepare('UPDATE appointments SET reference_code = ? WHERE id = ?').run(code, newId);
+        logAppointmentAudit(db, {
+          appointmentId: newId,
+          action: 'created',
+          actor,
+          actorId,
+          details: {
+            source: 'admin',
+            date: day,
+            start_time,
+            status,
+            ...(seriesId ? { series_id: seriesId, recurrence: recurrenceValue } : {}),
+          },
+        });
+        created.push(
+          ensureAppointmentReference(db, db.prepare('SELECT * FROM appointments WHERE id = ?').get(newId))
+        );
+      }
 
-      return ensureAppointmentReference(db, db.prepare('SELECT * FROM appointments WHERE id = ?').get(newId));
+      return { created, skipped: plan.skipped };
     });
 
-    appointmentChanged('created', appointment, { source: 'admin' });
+    const first = result.created[0];
+    appointmentChanged('created', first, {
+      source: 'admin',
+      ...(result.created.length > 1 ? { series_count: result.created.length } : {}),
+    });
 
     if (status === 'confirmed') {
-      await sendClientConfirmations(appointment).catch((err) => {
+      await sendClientConfirmations(first).catch((err) => {
         console.error('Client confirmation error (admin create):', err.message);
       });
     }
     if (settings.notify_email && status === 'confirmed') {
-      await notifyNewBooking(appointment, settings.notify_email).catch(() => {});
+      await notifyNewBooking(first, settings.notify_email).catch(() => {});
     }
-    res.status(201).json(appointment);
+
+    const payload = { ...first };
+    if (recurrence) {
+      payload.series = {
+        frequency: recurrence,
+        until: result.created[result.created.length - 1].date,
+        created_count: result.created.length,
+        skipped: result.skipped,
+      };
+    }
+    res.status(201).json(payload);
   } catch (err) {
-    if (err.code === 'SLOT_TAKEN' || err.message === 'SLOT_TAKEN') {
+    if (err.code === 'SLOT_TAKEN' || err.message === 'SLOT_TAKEN' || isUniqueSlotError(err)) {
       return res.status(409).json(conflictPayload(date, start_time));
     }
     throw err;
@@ -520,6 +601,65 @@ router.post('/appointments/:id/cancel', authMiddleware, async (req, res) => {
   res.json(updated);
 });
 
+router.post('/appointments/:id/cancel-following', authMiddleware, async (req, res) => {
+  const db = getDb();
+  const settings = getSettings();
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Consulta não encontrada' });
+  if (!existing.series_id) {
+    return res.status(400).json({ error: 'Esta consulta não faz parte de uma série' });
+  }
+
+  const { actor, actorId } = actorFrom(req);
+  const updated = transaction(() => {
+    const rows = db.prepare(`
+      SELECT * FROM appointments
+      WHERE series_id = ?
+        AND date >= ?
+        AND status IN ('pending', 'confirmed')
+      ORDER BY date, start_time
+    `).all(existing.series_id, existing.date);
+
+    const stamp = nowIso();
+    const cancel = db.prepare(`
+      UPDATE appointments SET status = 'cancelled', updated_at = ? WHERE id = ?
+    `);
+    for (const row of rows) {
+      cancel.run(stamp, row.id);
+      logAppointmentAudit(db, {
+        appointmentId: row.id,
+        action: 'cancelled',
+        actor,
+        actorId,
+        details: {
+          previous_status: row.status,
+          scope: 'following',
+          series_id: existing.series_id,
+        },
+      });
+    }
+
+    return {
+      cancelled: rows.length,
+      appointment: db.prepare('SELECT * FROM appointments WHERE id = ?').get(id),
+    };
+  });
+
+  if (updated.cancelled > 0) {
+    appointmentChanged('cancelled', updated.appointment, {
+      source: 'admin',
+      scope: 'following',
+      cancelled: updated.cancelled,
+    });
+    if (settings.notify_email) {
+      await notifyCancellation(existing, settings.notify_email, { count: updated.cancelled }).catch(() => {});
+    }
+  }
+
+  res.json(updated);
+});
+
 router.post('/appointments/:id/resend-confirmation', authMiddleware, async (req, res) => {
   const db = getDb();
   const id = Number(req.params.id);
@@ -678,24 +818,55 @@ router.delete('/unavailable-dates/:id', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+function normalizeClock(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return `${String(hours).padStart(2, '0')}:${match[2]}`;
+}
+
 router.get('/blocked-slots', authMiddleware, (req, res) => {
   const { date } = req.query;
   if (date) {
     return res.json(getDb().prepare('SELECT * FROM blocked_slots WHERE date = ? ORDER BY start_time').all(date));
   }
-  res.json(getDb().prepare('SELECT * FROM blocked_slots ORDER BY date, start_time').all());
+  res.json(getDb().prepare('SELECT * FROM blocked_slots ORDER BY date DESC, start_time DESC').all());
 });
 
 router.post('/blocked-slots', authMiddleware, (req, res) => {
-  const { date, start_time, end_time, reason } = req.body;
+  const { date, reason } = req.body;
+  const start_time = normalizeClock(req.body.start_time);
+  const end_time = normalizeClock(req.body.end_time);
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(String(date)) || !start_time || !end_time) {
+    return res.status(400).json({ error: 'Informe a data, o início e o fim do horário' });
+  }
+  if (timeToMinutes(end_time) <= timeToMinutes(start_time)) {
+    return res.status(400).json({ error: 'O fim precisa ser depois do início' });
+  }
+
   try {
     const db = getDb();
+    const startMin = timeToMinutes(start_time);
+    const endMin = timeToMinutes(end_time);
+    const existingAppointments = db.prepare(`
+      SELECT start_time, end_time FROM appointments
+      WHERE date = ? AND status IN ('pending', 'confirmed')
+    `).all(date).filter((appt) => {
+      const apptStart = timeToMinutes(appt.start_time);
+      const apptEnd = timeToMinutes(appt.end_time);
+      return apptStart < endMin && startMin < apptEnd;
+    }).length;
+
     db.prepare(`
       INSERT INTO blocked_slots (date, start_time, end_time, reason) VALUES (?, ?, ?, ?)
-    `).run(date, start_time, end_time || null, reason || null);
-    res.status(201).json(db.prepare('SELECT * FROM blocked_slots WHERE id = ?').get(lastInsertId(db)));
+    `).run(date, start_time, end_time, reason?.trim() || null);
+    const saved = db.prepare('SELECT * FROM blocked_slots WHERE id = ?').get(lastInsertId(db));
+    res.status(201).json({ ...saved, existing_appointments: existingAppointments });
   } catch {
-    res.status(409).json({ error: 'Horário já bloqueado' });
+    res.status(409).json({ error: 'Já existe um bloqueio com esse início nessa data' });
   }
 });
 

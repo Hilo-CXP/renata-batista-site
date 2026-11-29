@@ -215,6 +215,13 @@ function migrateSchema(database) {
   migrateAppointmentsStatusConstraint(database);
   backfillReferenceCodes(database);
 
+  if (!tableHasColumn(database, 'appointments', 'series_id')) {
+    database.exec('ALTER TABLE appointments ADD COLUMN series_id TEXT');
+  }
+  if (!tableHasColumn(database, 'appointments', 'recurrence')) {
+    database.exec('ALTER TABLE appointments ADD COLUMN recurrence TEXT');
+  }
+
   database.exec(`
     CREATE TABLE IF NOT EXISTS appointment_audit (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -244,6 +251,8 @@ function ensureAppointmentIndexes(database) {
       ON appointments(reference_code) WHERE reference_code IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_audit_appointment
       ON appointment_audit(appointment_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_appointments_series
+      ON appointments(series_id);
   `);
 }
 
