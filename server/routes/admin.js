@@ -672,6 +672,10 @@ router.post('/appointments/:id/resend-confirmation', authMiddleware, async (req,
   const existing = db.prepare('SELECT * FROM appointments WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Consulta não encontrada' });
 
+  if (existing.status === 'pending') {
+    return res.status(400).json({ error: 'Esta solicitação ainda aguarda aceite.' });
+  }
+
   const notifications = await sendClientConfirmations(existing, { force: true });
   const { actor, actorId } = actorFrom(req);
   logAppointmentAudit(db, {
@@ -692,6 +696,10 @@ router.post('/appointments/:id/send-reminder', authMiddleware, async (req, res) 
   if (!existing) return res.status(404).json({ error: 'Consulta não encontrada' });
   if (existing.status === 'cancelled' || existing.status === 'completed') {
     return res.status(400).json({ error: 'Não é possível enviar lembrete para esta consulta' });
+  }
+
+  if (existing.status === 'pending') {
+    return res.status(400).json({ error: 'Esta solicitação ainda aguarda aceite.' });
   }
 
   const notifications = await sendClientReminder(existing);

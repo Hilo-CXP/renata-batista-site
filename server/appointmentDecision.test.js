@@ -224,8 +224,89 @@ describe('textos do pedido', () => {
     assert.deepEqual(result, { sent: false, reason: 'missing_email' });
   });
 
+  function clinicMailer(reply) {
+    const sent = [];
+    const whatsapp = [];
+    return {
+      sent,
+      whatsapp,
+      options: {
+        sendEmailFn: async (mail) => {
+          sent.push(mail);
+          if (reply instanceof Error) throw reply;
+          return reply;
+        },
+        sendWhatsAppFn: async (number, text) => { whatsapp.push([number, text]); return { sent: true }; },
+      },
+    };
+  }
+
+  async function captureErrors(fn) {
+    const lines = [];
+    const original = console.error;
+    console.error = (...args) => lines.push(args.join(' '));
+    try {
+      await fn();
+    } finally {
+      console.error = original;
+    }
+    return lines;
+  }
+
   it('notifica a clínica do pedido sem lançar', async () => {
-    await notifyClinicBookingRequest(sampleAppointment(), 'renata@example.com');
+    const mailer = clinicMailer({ sent: true });
+    const lines = await captureErrors(() => (
+      notifyClinicBookingRequest(sampleAppointment(), 'renata@example.com', mailer.options)
+    ));
+    assert.equal(mailer.sent.length, 1);
+    assert.equal(mailer.sent[0].to, 'renata@example.com');
+    assert.equal(mailer.sent[0].text.includes('Aceitar:'), true);
+    assert.equal(mailer.whatsapp.length, 1);
+    assert.deepEqual(lines, []);
+  });
+
+  it('sem e-mail nas configurações manda os links para o e-mail do consultório', async () => {
+    const { PRACTICE } = await import('./config/practice.js');
+    const mailer = clinicMailer({ sent: true });
+    await notifyClinicBookingRequest(sampleAppointment(), '', mailer.options);
+    assert.equal(mailer.sent.length, 1);
+    assert.equal(mailer.sent[0].to, PRACTICE.email);
+    assert.equal(mailer.sent[0].text.includes('/agendamento/decisao?token='), true);
+  });
+
+  it('registra no log, com o id, quando o e-mail da clínica não sai', async () => {
+    const notSent = clinicMailer({ sent: false, reason: 'email_not_configured' });
+    const lines = await captureErrors(() => (
+      notifyClinicBookingRequest(sampleAppointment(), '', notSent.options)
+    ));
+    assert.equal(lines.some((line) => line.includes('21') && line.includes('email_not_configured')), true);
+
+    const throwing = clinicMailer(new Error('smtp caiu'));
+    const thrown = await captureErrors(() => (
+      notifyClinicBookingRequest(sampleAppointment(), 'renata@example.com', throwing.options)
+    ));
+    assert.equal(thrown.some((line) => line.includes('21') && line.includes('smtp caiu')), true);
+  });
+
+  it('as rotas manuais do painel bloqueiam reenvio e lembrete de pedido pendente', () => {
+    const adminRoutes = readFileSync(new URL('./routes/admin.js', import.meta.url), 'utf8');
+    for (const [from, to] of [
+      ["router.post('/appointments/:id/resend-confirmation'", "router.post('/appointments/:id/send-reminder'"],
+      ["router.post('/appointments/:id/send-reminder'", "router.delete('/appointments/:id'"],
+    ]) {
+      const route = adminRoutes.slice(adminRoutes.indexOf(from), adminRoutes.indexOf(to));
+      const guard = route.indexOf("existing.status === 'pending'");
+      assert.ok(guard > 0, from);
+      assert.equal(route.includes('Esta solicitação ainda aguarda aceite.'), true);
+      assert.equal(guard < route.indexOf('await send'), true);
+    }
+  });
+
+  it('o corpo do formulário só é lido no POST da decisão', () => {
+    const index = readFileSync(new URL('./index.js', import.meta.url), 'utf8');
+    assert.equal(/app\.use\(express\.urlencoded/.test(index), false);
+    assert.equal(/app\.post\(\s*'\/agendamento\/decisao',\s*decisionLimiter,\s*express\.urlencoded\(/.test(index), true);
+    assert.equal(index.includes("app.get('/agendamento/decisao', decisionLimiter, decisionPageHandler);"), true);
   });
 });
 
@@ -279,12 +360,141 @@ describe('página do link', () => {
       db,
       now,
       sendConfirmation: async () => { seen.push('confirm'); },
-      sendRejection: async () => { seen.push('reject'); },
+      sendRejection: async () => { seen.push('reject'); return { sent: true }; },
     });
     assert.deepEqual(seen, ['reject']);
     assert.equal(result.status, 200);
     assert.equal(result.html.includes('Pedido recusado.'), true);
     assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'cancelled');
+  });
+
+  const ACCEPT_FAILED = 'Pedido aceito, mas não foi possível avisar o cliente. Fale com ele pelo telefone.';
+  const REJECT_FAILED = 'Pedido recusado, mas não foi possível avisar o cliente. Fale com ele pelo telefone.';
+  const ACCEPT_OK = 'Pedido aceito. O cliente vai receber a confirmação.';
+
+  async function decide(action, senders, extra = {}) {
+    const db = memoryDb(pendingRow());
+    const result = await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action }),
+      db,
+      now,
+      ...senders,
+      ...extra,
+    });
+    return { db, result, status: db.prepare('SELECT status FROM appointments WHERE id = 21').get().status };
+  }
+
+  it('aceite: diz que o cliente foi avisado quando e-mail ou celular saiu', async () => {
+    const emailOnly = await decide('accept', {
+      sendConfirmation: async () => ({ email: { sent: true }, mobile: { sent: false } }),
+    });
+    assert.equal(emailOnly.result.html.includes(ACCEPT_OK), true);
+    const mobileOnly = await decide('accept', {
+      sendConfirmation: async () => ({ email: { sent: false }, mobile: { sent: true } }),
+    });
+    assert.equal(mobileOnly.result.html.includes(ACCEPT_OK), true);
+  });
+
+  it('aceite: não diz que avisou o cliente quando nada foi enviado', async () => {
+    const { result, status } = await decide('accept', {
+      sendConfirmation: async () => ({ email: { sent: false }, mobile: { sent: false } }),
+    });
+    assert.equal(result.status, 200);
+    assert.equal(result.html.includes(ACCEPT_FAILED), true);
+    assert.equal(result.html.includes(ACCEPT_OK), false);
+    assert.equal(status, 'confirmed');
+  });
+
+  it('aceite: não diz que avisou o cliente quando o envio lança erro', async () => {
+    const { result, status } = await decide('accept', {
+      sendConfirmation: async () => { throw new Error('smtp fora do ar'); },
+    });
+    assert.equal(result.html.includes(ACCEPT_FAILED), true);
+    assert.equal(result.html.includes(ACCEPT_OK), false);
+    assert.equal(status, 'confirmed');
+  });
+
+  it('recusa: não diz que avisou o cliente quando nada foi enviado', async () => {
+    const { result, status } = await decide('reject', {
+      sendRejection: async () => ({ sent: false, reason: 'missing_email' }),
+    });
+    assert.equal(result.html.includes(REJECT_FAILED), true);
+    assert.equal(result.html.includes('será avisado por e-mail'), false);
+    assert.equal(status, 'cancelled');
+  });
+
+  it('recusa: não diz que avisou o cliente quando o envio lança erro', async () => {
+    const { result, status } = await decide('reject', {
+      sendRejection: async () => { throw new Error('smtp fora do ar'); },
+    });
+    assert.equal(result.html.includes(REJECT_FAILED), true);
+    assert.equal(result.html.includes('será avisado por e-mail'), false);
+    assert.equal(status, 'cancelled');
+  });
+
+  it('aceite e recusa avisam o painel e a auditoria depois de mudar o status', async () => {
+    const calls = [];
+    const hooks = {
+      notifyChange: (action, appointment, extra) => calls.push(['change', action, appointment.status, extra]),
+      logAudit: (_db, entry) => calls.push(['audit', entry]),
+    };
+    await decide('accept', { sendConfirmation: async () => ({}) }, hooks);
+    await decide('reject', { sendRejection: async () => ({}) }, hooks);
+    assert.deepEqual(calls, [
+      ['audit', { appointmentId: 21, action: 'confirmed', actor: 'email-link', details: { previous_status: 'pending' } }],
+      ['change', 'confirmed', 'confirmed', { source: 'email' }],
+      ['audit', { appointmentId: 21, action: 'cancelled', actor: 'email-link', details: { previous_status: 'pending' } }],
+      ['change', 'cancelled', 'cancelled', { source: 'email' }],
+    ]);
+  });
+
+  it('não avisa painel nem auditoria quando o pedido já foi resolvido ou expirou', async () => {
+    const calls = [];
+    const hooks = {
+      notifyChange: () => calls.push('change'),
+      logAudit: () => calls.push('audit'),
+      sendConfirmation: async () => ({}),
+      sendRejection: async () => ({}),
+    };
+    const resolved = memoryDb({ id: 21, status: 'confirmed', date: '2026-12-02', start_time: '18:00' });
+    const first = await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action: 'reject' }),
+      db: resolved,
+      now,
+      ...hooks,
+    });
+    assert.equal(first.html.includes('Este pedido já foi resolvido.'), true);
+
+    const expired = await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action: 'accept' }),
+      db: memoryDb(pendingRow()),
+      now: new Date('2026-12-02T21:00:00.000Z'),
+      ...hooks,
+    });
+    assert.equal(expired.html.includes('Este link não vale mais.'), true);
+    assert.deepEqual(calls, []);
+  });
+
+  it('falha no aviso do painel ou na auditoria não desfaz a decisão', async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const { result, status } = await decide(
+        'accept',
+        { sendConfirmation: async () => ({ email: { sent: true } }) },
+        {
+          notifyChange: () => { throw new Error('sse'); },
+          logAudit: () => { throw new Error('sem tabela'); },
+        }
+      );
+      assert.equal(status, 'confirmed');
+      assert.equal(result.html.includes(ACCEPT_OK), true);
+    } finally {
+      console.error = original;
+    }
   });
 
   it('o segundo POST com o token oposto não envia nada', async () => {

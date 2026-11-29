@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PRACTICE } from '../config/practice.js';
-import { getDb } from '../db.js';
+import { getDb, logAppointmentAudit } from '../db.js';
+import { appointmentChanged } from '../events.js';
 import { sendClientConfirmations } from '../notifications.js';
 import { getJwtSecret } from '../secrets.js';
 import { escapeHtml, formatDateBR, formatPhoneDisplay } from '../utils.js';
@@ -128,6 +129,8 @@ const DECISION_PATH = '/agendamento/decisao';
 const PAGE_MESSAGES = {
   accepted: 'Pedido aceito. O cliente vai receber a confirmação.',
   rejected: 'Pedido recusado. O horário voltou a ficar livre e o cliente será avisado por e-mail.',
+  accepted_unnotified: 'Pedido aceito, mas não foi possível avisar o cliente. Fale com ele pelo telefone.',
+  rejected_unnotified: 'Pedido recusado, mas não foi possível avisar o cliente. Fale com ele pelo telefone.',
   already_resolved: 'Este pedido já foi resolvido.',
   expired: 'Este link não vale mais. O horário da consulta já passou.',
   invalid: 'Este link não é válido.',
@@ -181,7 +184,32 @@ function decisionResponse(phase, action, token) {
   };
 }
 
-export async function handleDecisionHttp({ method, token, db, now, sendConfirmation, sendRejection }) {
+function acceptNoticeSent(result) {
+  return Boolean(result?.email?.sent || result?.mobile?.sent);
+}
+
+function rejectNoticeSent(result) {
+  return Boolean(result?.sent);
+}
+
+function runHook(label, fn) {
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[decisao] falha em ${label}:`, err?.message || err);
+  }
+}
+
+export async function handleDecisionHttp({
+  method,
+  token,
+  db,
+  now,
+  sendConfirmation,
+  sendRejection,
+  notifyChange,
+  logAudit,
+}) {
   let decision = null;
   try {
     decision = verifyDecisionToken(token);
@@ -205,21 +233,29 @@ export async function handleDecisionHttp({ method, token, db, now, sendConfirmat
   if (!plan.mutate) return decisionResponse(plan.phase, action, token);
 
   const result = applyDecision(db, { appointmentId, action, now });
-  if (result.outcome === 'accepted') {
+  if (result.outcome === 'accepted' || result.outcome === 'rejected') {
+    const accepted = result.outcome === 'accepted';
+    const changeAction = accepted ? 'confirmed' : 'cancelled';
+    runHook('registro de auditoria', () => logAudit?.(db, {
+      appointmentId,
+      action: changeAction,
+      actor: 'email-link',
+      details: { previous_status: 'pending' },
+    }));
+    runHook('aviso ao painel', () => notifyChange?.(changeAction, result.appointment, { source: 'email' }));
+
+    let notified = false;
     try {
-      await sendConfirmation(result.appointment);
+      if (accepted) notified = acceptNoticeSent(await sendConfirmation(result.appointment));
+      else notified = rejectNoticeSent(await sendRejection(result.appointment));
     } catch (err) {
-      console.error('[decisao] falha ao enviar confirmação:', err?.message || err);
+      console.error(
+        accepted ? '[decisao] falha ao enviar confirmação:' : '[decisao] falha ao enviar recusa:',
+        err?.message || err
+      );
     }
-    return decisionResponse('accepted', action, token);
-  }
-  if (result.outcome === 'rejected') {
-    try {
-      await sendRejection(result.appointment);
-    } catch (err) {
-      console.error('[decisao] falha ao enviar recusa:', err?.message || err);
-    }
-    return decisionResponse('rejected', action, token);
+    const phase = `${result.outcome}${notified ? '' : '_unnotified'}`;
+    return decisionResponse(phase, action, token);
   }
   if (result.outcome === 'expired') return decisionResponse('expired', action, token);
   if (result.outcome === 'already_resolved') return decisionResponse('already_resolved', action, token);
@@ -235,6 +271,8 @@ export async function decisionPageHandler(req, res) {
     now: new Date(),
     sendConfirmation: sendClientConfirmations,
     sendRejection: sendClientRejection,
+    notifyChange: appointmentChanged,
+    logAudit: logAppointmentAudit,
   });
   res
     .status(result.status)
@@ -370,22 +408,42 @@ export function buildPublicBookingResponse(appointment) {
   };
 }
 
-export async function notifyClinicBookingRequest(appointment, notifyEmail) {
+export async function notifyClinicBookingRequest(
+  appointment,
+  notifyEmail,
+  { sendEmailFn = sendEmail, sendWhatsAppFn = sendWhatsApp } = {}
+) {
   const urls = buildDecisionUrls(appointment);
   const email = buildClinicRequestEmail(appointment, urls);
   const whatsappText = buildClinicRequestWhatsApp(appointment);
   const tasks = [];
-  if (notifyEmail) {
-    tasks.push(sendEmail({
-      to: notifyEmail,
-      subject: email.subject,
-      text: email.text,
-      html: email.html,
-    }));
+  const to = notifyEmail || PRACTICE.email;
+  if (to) {
+    tasks.push((async () => {
+      try {
+        const result = await sendEmailFn({
+          to,
+          subject: email.subject,
+          text: email.text,
+          html: email.html,
+        });
+        if (!result?.sent) {
+          console.error(
+            `[agendamento] e-mail de aceite não enviado para a clínica (agendamento #${appointment.id}):`,
+            result?.reason || 'unknown'
+          );
+        }
+      } catch (err) {
+        console.error(
+          `[agendamento] erro ao enviar e-mail de aceite para a clínica (agendamento #${appointment.id}):`,
+          err?.message || err
+        );
+      }
+    })());
   }
   const clinicNumber = (process.env.WHATSAPP_NOTIFY_NUMBER || PRACTICE.phoneE164).replace(/\D/g, '');
   if (clinicNumber) {
-    tasks.push(sendWhatsApp(clinicNumber, whatsappText));
+    tasks.push(sendWhatsAppFn(clinicNumber, whatsappText));
   }
   await Promise.allSettled(tasks);
 }
