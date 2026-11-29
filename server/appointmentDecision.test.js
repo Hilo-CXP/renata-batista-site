@@ -15,6 +15,8 @@ const {
   buildClientRejectionEmail,
   sendClientRejection,
   notifyClinicBookingRequest,
+  handleDecisionHttp,
+  renderDecisionPage,
 } = await import('./services/appointmentDecision.js');
 
 function sampleAppointment() {
@@ -221,5 +223,149 @@ describe('textos do pedido', () => {
 
   it('notifica a clínica do pedido sem lançar', async () => {
     await notifyClinicBookingRequest(sampleAppointment(), 'renata@example.com');
+  });
+});
+
+function pendingRow() {
+  return { id: 21, status: 'pending', date: '2026-12-02', start_time: '18:00' };
+}
+
+describe('página do link', () => {
+  const now = new Date('2026-12-01T12:00:00.000Z');
+
+  it('não confirma a consulta quando o link só é aberto', async () => {
+    const db = memoryDb({ id: 21, status: 'pending', date: '2026-12-02', start_time: '18:00' });
+    const token = createDecisionToken({ appointmentId: 21, action: 'accept' });
+    let confirmations = 0;
+    const result = await handleDecisionHttp({
+      method: 'GET',
+      token,
+      db,
+      now,
+      sendConfirmation: async () => { confirmations += 1; },
+      sendRejection: async () => { confirmations += 1; },
+    });
+    assert.equal(confirmations, 0);
+    assert.equal(result.html.includes('Aceitar este pedido de agendamento?'), true);
+    assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'pending');
+  });
+
+  it('confirma e avisa o cliente só no aceite', async () => {
+    const db = memoryDb(pendingRow());
+    const token = createDecisionToken({ appointmentId: 21, action: 'accept' });
+    const seen = [];
+    await handleDecisionHttp({
+      method: 'POST',
+      token,
+      db,
+      now,
+      sendConfirmation: async (row) => { seen.push(['confirm', row.status]); },
+      sendRejection: async () => { seen.push('reject'); },
+    });
+    assert.deepEqual(seen, [['confirm', 'confirmed']]);
+    assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'confirmed');
+  });
+
+  it('recusa, libera o horário e não manda confirmação', async () => {
+    const db = memoryDb(pendingRow());
+    const token = createDecisionToken({ appointmentId: 21, action: 'reject' });
+    const seen = [];
+    const result = await handleDecisionHttp({
+      method: 'POST',
+      token,
+      db,
+      now,
+      sendConfirmation: async () => { seen.push('confirm'); },
+      sendRejection: async () => { seen.push('reject'); },
+    });
+    assert.deepEqual(seen, ['reject']);
+    assert.equal(result.status, 200);
+    assert.equal(result.html.includes('Pedido recusado.'), true);
+    assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'cancelled');
+  });
+
+  it('o segundo POST com o token oposto não envia nada', async () => {
+    const db = memoryDb(pendingRow());
+    const seen = [];
+    const senders = {
+      sendConfirmation: async () => { seen.push('confirm'); },
+      sendRejection: async () => { seen.push('reject'); },
+    };
+    await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action: 'accept' }),
+      db,
+      now,
+      ...senders,
+    });
+    const second = await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action: 'reject' }),
+      db,
+      now,
+      ...senders,
+    });
+    assert.deepEqual(seen, ['confirm']);
+    assert.equal(second.html.includes('Este pedido já foi resolvido.'), true);
+    assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'confirmed');
+  });
+
+  it('token inválido devolve a página de link inválido', async () => {
+    const db = memoryDb(pendingRow());
+    let sent = 0;
+    const result = await handleDecisionHttp({
+      method: 'POST',
+      token: 'lixo.lixo',
+      db,
+      now,
+      sendConfirmation: async () => { sent += 1; },
+      sendRejection: async () => { sent += 1; },
+    });
+    assert.equal(sent, 0);
+    assert.equal(result.html.includes('Este link não é válido.'), true);
+    assert.equal(db.prepare('SELECT status FROM appointments WHERE id = 21').get().status, 'pending');
+  });
+
+  it('consulta ausente devolve link inválido', async () => {
+    const db = memoryDb();
+    const result = await handleDecisionHttp({
+      method: 'GET',
+      token: createDecisionToken({ appointmentId: 99, action: 'accept' }),
+      db,
+      now,
+      sendConfirmation: async () => {},
+      sendRejection: async () => {},
+    });
+    assert.equal(result.html.includes('Este link não é válido.'), true);
+  });
+
+  it('depois do horário diz que o link expirou, mesmo já resolvido', async () => {
+    const db = memoryDb({ id: 21, status: 'confirmed', date: '2026-12-02', start_time: '18:00' });
+    const result = await handleDecisionHttp({
+      method: 'POST',
+      token: createDecisionToken({ appointmentId: 21, action: 'reject' }),
+      db,
+      now: new Date('2026-12-02T21:00:00.000Z'),
+      sendConfirmation: async () => {},
+      sendRejection: async () => {},
+    });
+    assert.equal(result.html.includes('Este link não vale mais. O horário da consulta já passou.'), true);
+  });
+
+  it('só a fase prompt tem formulário, e o token é escapado', () => {
+    const prompt = renderDecisionPage({ phase: 'prompt', action: 'reject', token: 'a"b<c' });
+    assert.equal(prompt.includes('method="post"'), true);
+    assert.equal(prompt.includes('action="/agendamento/decisao"'), true);
+    assert.equal(prompt.includes('name="token"'), true);
+    assert.equal(prompt.includes('a&quot;b&lt;c'), true);
+    assert.equal(prompt.includes('Recusar este pedido de agendamento?'), true);
+    for (const phase of ['accepted', 'rejected', 'already_resolved', 'expired', 'invalid']) {
+      assert.equal(renderDecisionPage({ phase, action: 'accept', token: 'x' }).includes('<form'), false);
+    }
+    assert.equal(
+      renderDecisionPage({ phase: 'accepted', action: 'accept', token: 'x' })
+        .includes('Pedido aceito. O cliente vai receber a confirmação.'),
+      true
+    );
   });
 });

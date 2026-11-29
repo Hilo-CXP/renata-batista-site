@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PRACTICE } from '../config/practice.js';
+import { getDb } from '../db.js';
+import { sendClientConfirmations } from '../notifications.js';
 import { getJwtSecret } from '../secrets.js';
 import { escapeHtml, formatDateBR, formatPhoneDisplay } from '../utils.js';
 import { sendEmail } from './emailService.js';
@@ -119,6 +121,129 @@ export function applyDecision(db, { appointmentId, action, now }) {
     outcome: action === 'accept' ? 'accepted' : 'rejected',
     appointment,
   };
+}
+
+const DECISION_PATH = '/agendamento/decisao';
+
+const PAGE_MESSAGES = {
+  accepted: 'Pedido aceito. O cliente vai receber a confirmação.',
+  rejected: 'Pedido recusado. O horário voltou a ficar livre e o cliente será avisado por e-mail.',
+  already_resolved: 'Este pedido já foi resolvido.',
+  expired: 'Este link não vale mais. O horário da consulta já passou.',
+  invalid: 'Este link não é válido.',
+};
+
+const PAGE_STATUS = {
+  invalid: 400,
+  expired: 410,
+};
+
+export function renderDecisionPage({ phase, action, token }) {
+  let body;
+  if (phase === 'prompt') {
+    const isAccept = action === 'accept';
+    const question = isAccept
+      ? 'Aceitar este pedido de agendamento?'
+      : 'Recusar este pedido de agendamento?';
+    const button = isAccept ? 'Aceitar' : 'Recusar';
+    body = [
+      `<p>${question}</p>`,
+      `<form method="post" action="${DECISION_PATH}">`,
+      `<input type="hidden" name="token" value="${escapeHtml(token)}">`,
+      `<button type="submit">${button}</button>`,
+      '</form>',
+    ].join('\n');
+  } else {
+    body = `<p>${PAGE_MESSAGES[phase] || PAGE_MESSAGES.invalid}</p>`;
+  }
+
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="pt-BR">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="robots" content="noindex">',
+    '<title>Pedido de agendamento</title>',
+    '<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#222}button{font-size:1rem;padding:.75rem 1.5rem;cursor:pointer}</style>',
+    '</head>',
+    '<body>',
+    body,
+    '</body>',
+    '</html>',
+  ].join('\n');
+}
+
+function decisionResponse(phase, action, token) {
+  return {
+    status: PAGE_STATUS[phase] || 200,
+    html: renderDecisionPage({ phase, action, token }),
+  };
+}
+
+export async function handleDecisionHttp({ method, token, db, now, sendConfirmation, sendRejection }) {
+  let decision = null;
+  try {
+    decision = verifyDecisionToken(token);
+  } catch {
+    decision = null;
+  }
+  if (!decision) return decisionResponse('invalid', null, token);
+
+  const { appointmentId, action } = decision;
+  const row = db.prepare('SELECT * FROM appointments WHERE id = ?').get(appointmentId);
+  if (!row) return decisionResponse('invalid', action, token);
+
+  const plan = planDecision({
+    method,
+    tokenValid: true,
+    status: row.status,
+    expiresAt: appointmentExpiresAt(row.date, row.start_time),
+    now,
+    action,
+  });
+  if (!plan.mutate) return decisionResponse(plan.phase, action, token);
+
+  const result = applyDecision(db, { appointmentId, action, now });
+  if (result.outcome === 'accepted') {
+    try {
+      await sendConfirmation(result.appointment);
+    } catch (err) {
+      console.error('[decisao] falha ao enviar confirmação:', err?.message || err);
+    }
+    return decisionResponse('accepted', action, token);
+  }
+  if (result.outcome === 'rejected') {
+    try {
+      await sendRejection(result.appointment);
+    } catch (err) {
+      console.error('[decisao] falha ao enviar recusa:', err?.message || err);
+    }
+    return decisionResponse('rejected', action, token);
+  }
+  if (result.outcome === 'expired') return decisionResponse('expired', action, token);
+  if (result.outcome === 'already_resolved') return decisionResponse('already_resolved', action, token);
+  return decisionResponse('invalid', action, token);
+}
+
+export async function decisionPageHandler(req, res) {
+  const token = req.body?.token ?? req.query?.token;
+  const result = await handleDecisionHttp({
+    method: req.method === 'POST' ? 'POST' : 'GET',
+    token: typeof token === 'string' ? token : '',
+    db: getDb(),
+    now: new Date(),
+    sendConfirmation: sendClientConfirmations,
+    sendRejection: sendClientRejection,
+  });
+  res
+    .status(result.status)
+    .set({
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+    })
+    .type('text/html')
+    .send(result.html);
 }
 
 function siteBaseUrl() {
