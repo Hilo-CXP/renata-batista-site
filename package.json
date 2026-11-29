@@ -13,7 +13,7 @@
     "setup": "node server/setup.js",
     "reset-admin": "node server/setup.js",
     "backup": "node server/backup.js",
-    "test": "node --test server/recurrence.test.js"
+    "test": "node --test server/recurrence.test.js server/appointmentDecision.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
