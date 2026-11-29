@@ -346,6 +346,26 @@ export async function sendClientRejection(appointment) {
   });
 }
 
+export function buildPublicBookingResponse(appointment) {
+  return {
+    message: 'Seu pedido foi enviado e a consulta só fica confirmada quando a Renata aceitar.',
+    appointment: {
+      id: appointment.id,
+      reference_code: appointment.reference_code,
+      date: appointment.date,
+      start_time: appointment.start_time,
+      end_time: appointment.end_time,
+      attendance_type: appointment.attendance_type,
+      service_name: appointment.service_name,
+      status: appointment.status,
+    },
+    notifications: {
+      email: { sent: false },
+      mobile: { sent: false },
+    },
+  };
+}
+
 export async function notifyClinicBookingRequest(appointment, notifyEmail) {
   const urls = buildDecisionUrls(appointment);
   const email = buildClinicRequestEmail(appointment, urls);

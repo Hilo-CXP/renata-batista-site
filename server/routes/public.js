@@ -3,11 +3,13 @@ import rateLimit from 'express-rate-limit';
 import { getDb, lastInsertId } from '../db.js';
 import { bookAppointment, getAvailableSlots, getSettings, suggestNextSlots } from '../slotEngine.js';
 import {
-  notifyNewBooking,
   notifyWaitingList,
-  sendClientConfirmations,
 } from '../notifications.js';
 import { appointmentChanged } from '../events.js';
+import {
+  buildPublicBookingResponse,
+  notifyClinicBookingRequest,
+} from '../services/appointmentDecision.js';
 import { sendEmail } from '../services/emailService.js';
 import { PRACTICE, getPublicPractice } from '../config/practice.js';
 import { isValidEmail, isValidPhone } from '../utils.js';
@@ -64,71 +66,14 @@ router.post('/appointments', bookingLimiter, async (req, res) => {
     // Persist first — notifications never roll back the booking
     appointmentChanged('created', appointment, { source: 'public' });
 
-    let notifications = {
-      email: { sent: false },
-      mobile: { sent: false },
-    };
-
-    try {
-      notifications = await sendClientConfirmations(appointment);
-    } catch (err) {
-      console.error('Client confirmation unexpected error:', err.message);
-    }
-
     const settings = getSettings();
-    if (settings.notify_email) {
-      notifyNewBooking(appointment, settings.notify_email).catch((err) => {
-        console.error('Clinic notify error:', err.message);
-      });
+    try {
+      await notifyClinicBookingRequest(appointment, settings.notify_email);
+    } catch (err) {
+      console.error('Clinic notify error:', err.message);
     }
 
-    const emailFailed = Boolean(notifications.email)
-      && !notifications.email.sent
-      && !notifications.email.skipped;
-    const mobileFailed = Boolean(notifications.mobile)
-      && !notifications.mobile.sent
-      && !notifications.mobile.skipped;
-    const anyFailed = emailFailed || mobileFailed;
-    const emailSent = Boolean(notifications.email?.sent);
-    const mobileSent = Boolean(notifications.mobile?.sent);
-    const anySent = emailSent || mobileSent;
-
-    let message = 'Sessão registrada com sucesso!';
-    if (!anyFailed && emailSent && mobileSent) {
-      message = 'Sessão registrada com sucesso! Enviamos a confirmação por e-mail e celular.';
-    } else if (!anyFailed && emailSent) {
-      message = 'Sessão registrada com sucesso! Enviamos a confirmação por e-mail.';
-    } else if (!anyFailed && mobileSent) {
-      message = 'Sessão registrada com sucesso! Enviamos a confirmação por celular.';
-    } else if (anyFailed) {
-      message = 'Sessão registrada com sucesso! Houve um problema ao enviar a confirmação automática. Se preferir, entre em contato pelo WhatsApp (11) 99278-9380.';
-    }
-
-    res.status(201).json({
-      message,
-      appointment: {
-        id: appointment.id,
-        reference_code: appointment.reference_code,
-        date: appointment.date,
-        start_time: appointment.start_time,
-        end_time: appointment.end_time,
-        attendance_type: appointment.attendance_type,
-        service_name: appointment.service_name,
-        status: appointment.status,
-      },
-      notifications: {
-        email: {
-          sent: Boolean(notifications.email?.sent),
-          skipped: Boolean(notifications.email?.skipped),
-        },
-        mobile: {
-          sent: Boolean(notifications.mobile?.sent),
-          skipped: Boolean(notifications.mobile?.skipped),
-          channel: notifications.mobile?.channel || null,
-        },
-        partialFailure: anyFailed,
-      },
-    });
+    res.status(201).json(buildPublicBookingResponse(appointment));
   } catch (err) {
     const map = {
       SCHEDULE_LOCKED: [403, 'Agenda fechada. Entre na lista de espera.'],

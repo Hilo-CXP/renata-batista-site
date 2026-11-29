@@ -248,7 +248,7 @@ export function bookAppointment(data) {
         INSERT INTO appointments
           (patient_name, patient_email, patient_phone, service_id, service_name,
            date, start_time, end_time, status, attendance_type, meeting_link, notes, booking_ip)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
       `).run(
         patient_name.trim(),
         email,

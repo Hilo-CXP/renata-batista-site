@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 process.env.JWT_SECRET = 'test-secret-for-appointment-decisions';
@@ -17,6 +18,7 @@ const {
   notifyClinicBookingRequest,
   handleDecisionHttp,
   renderDecisionPage,
+  buildPublicBookingResponse,
 } = await import('./services/appointmentDecision.js');
 
 function sampleAppointment() {
@@ -367,5 +369,36 @@ describe('página do link', () => {
         .includes('Pedido aceito. O cliente vai receber a confirmação.'),
       true
     );
+  });
+});
+
+describe('pedido público', () => {
+  it('responde ao cliente que o pedido espera a Renata', () => {
+    const body = buildPublicBookingResponse({
+      id: 21,
+      reference_code: 'RB-20261202-0021',
+      date: '2026-12-02',
+      start_time: '18:00',
+      end_time: '18:50',
+      attendance_type: 'presencial',
+      service_name: 'Psicoterapia',
+      status: 'pending',
+    });
+    assert.equal(body.message, 'Seu pedido foi enviado e a consulta só fica confirmada quando a Renata aceitar.');
+    assert.equal(body.appointment.status, 'pending');
+    assert.equal(body.notifications.email.sent, false);
+    assert.equal(body.notifications.mobile.sent, false);
+    assert.equal(JSON.stringify(body).includes('Sessão registrada com sucesso'), false);
+  });
+
+  it('o insert público usa pending e a rota não confirma o cliente', () => {
+    const slotEngine = readFileSync(new URL('./slotEngine.js', import.meta.url), 'utf8');
+    const insert = slotEngine.match(/INSERT INTO appointments[\s\S]*?VALUES \(([^)]*)\)/);
+    assert.ok(insert, 'expected public INSERT VALUES clause');
+    assert.equal(insert[1].includes("'pending'"), true);
+    assert.equal(insert[1].includes("'confirmed'"), false);
+
+    const publicRoutes = readFileSync(new URL('./routes/public.js', import.meta.url), 'utf8');
+    assert.equal(publicRoutes.includes('sendClientConfirmations'), false);
   });
 });
