@@ -642,6 +642,7 @@ describe('tela do cliente', () => {
       'Enviar solicitação',
       'Enviando sua solicitação...',
       'Falar com o consultório',
+      'Fique atento a sua caixa de spam!',
       'booking__summary',
     ]) {
       assert.equal(booking.includes(phrase), true, phrase);

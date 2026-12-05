@@ -461,6 +461,7 @@
           ${escapeHtml(state.patient.name)}
         </div>
         <a href="#contato" class="btn btn--outline btn--full">Falar com o consultório</a>
+        <p class="booking__spam-note">Fique atento a sua caixa de spam!</p>
       </div>
     `;
   }

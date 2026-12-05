@@ -391,6 +391,10 @@ button.booking__step {
   line-height: 1.7;
 }
 
+.booking__spam-note {
+  margin: 16px 0 0;
+}
+
 .booking__success-note {
   text-align: left;
   background: #fff8e6;
