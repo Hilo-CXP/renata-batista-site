@@ -4,20 +4,103 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = path.join(__dirname, '..', 'data');
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, '..', 'data');
 const dbPath = path.join(dataDir, 'agenda.db');
 
 let db;
 
+export function getDataDir() {
+  return dataDir;
+}
+
+export function getDbPath() {
+  return dbPath;
+}
+
+function decodeMountPath(value) {
+  return value
+    .replace(/\\040/g, ' ')
+    .replace(/\\011/g, '\t')
+    .replace(/\\012/g, '\n')
+    .replace(/\\134/g, '\\');
+}
+
+export function dataDirIsPersistent(mountsText, dir) {
+  const target = path.resolve(dir);
+  return String(mountsText || '').split('\n').some((line) => {
+    const mountPoint = line.trim().split(/\s+/)[1];
+    if (!mountPoint) return false;
+    return path.resolve(decodeMountPath(mountPoint)) === target;
+  });
+}
+
+export function assertAgendaStorage() {
+  if (process.env.RENDER !== 'true') return;
+  let mounts = '';
+  try {
+    mounts = fs.readFileSync('/proc/mounts', 'utf8');
+  } catch (err) {
+    console.error('Não foi possível ler os discos montados:', err.message);
+    process.exit(1);
+  }
+  if (!dataDirIsPersistent(mounts, dataDir)) {
+    console.error(
+      `A agenda não está em disco persistente (${dataDir}). ` +
+      'O servidor não vai subir, para não criar uma agenda vazia e perder os clientes no próximo deploy. ' +
+      `No Render, monte um disco em ${dataDir}.`
+    );
+    process.exit(1);
+  }
+}
+
+export function preserveAgendaFile(file) {
+  const snap = `${file}.bak`;
+  if (!fs.existsSync(file)) {
+    if (!fs.existsSync(snap)) return 'missing';
+    fs.copyFileSync(snap, file);
+    console.log('Agenda restaurada da cópia local.');
+    return 'restored';
+  }
+  const current = fs.statSync(file).size;
+  if (current <= 0) return 'empty';
+  const previous = fs.existsSync(snap) ? fs.statSync(snap).size : 0;
+  if (current >= previous) {
+    const tmp = `${snap}.tmp`;
+    fs.copyFileSync(file, tmp);
+    fs.renameSync(tmp, snap);
+    return 'saved';
+  }
+  return 'kept-backup';
+}
+
+export function closeDb() {
+  if (!db) return;
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    db.close();
+  } catch (err) {
+    console.error('Falha ao fechar a agenda:', err.message);
+  }
+  db = null;
+}
+
 export function getDb() {
   if (!db) {
+    assertAgendaStorage();
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
     }
+    preserveAgendaFile(dbPath);
     db = new DatabaseSync(dbPath);
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA foreign_keys = ON');
     initSchema(db);
+    if (process.env.RENDER === 'true') {
+      const count = db.prepare('SELECT COUNT(*) AS c FROM appointments').get().c;
+      console.log(`Agenda preservada em ${dbPath}: ${count} consulta(s).`);
+    }
   }
   return db;
 }

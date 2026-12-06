@@ -1,10 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { getDataDir, getDbPath } from './db.js';
 
-const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dbPath = path.join(rootDir, 'data', 'agenda.db');
-const backupDir = path.join(rootDir, 'data', 'backups');
+const dbPath = getDbPath();
+const backupDir = path.join(getDataDir(), 'backups');
 
 if (!fs.existsSync(dbPath)) {
   console.error('Banco não encontrado em data/agenda.db');

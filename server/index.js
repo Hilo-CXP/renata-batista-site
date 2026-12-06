@@ -13,6 +13,7 @@ import { isEmailConfigured } from './services/emailService.js';
 import { isWhatsAppConfigured, isSmsConfigured } from './services/messagingService.js';
 import { isProduction } from './secrets.js';
 import { syncAdminFromEnv } from './setup.js';
+import { assertAgendaStorage, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.join(__dirname, '..');
@@ -47,6 +48,7 @@ app.get('/healthz', (_req, res) => {
     ok: true,
     email: isEmailConfigured(),
     siteUrl: Boolean((process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || '').trim()),
+    agenda: process.env.RENDER === 'true' ? 'persistent' : 'local',
   });
 });
 
@@ -118,6 +120,15 @@ app.use((req, res) => {
   }
   res.status(404).sendFile(path.join(rootDir, 'index.html'));
 });
+
+assertAgendaStorage();
+
+function shutdown() {
+  closeDb();
+  process.exit(0);
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 app.listen(PORT, '0.0.0.0', () => {
   syncAdminFromEnv({ required: false });
