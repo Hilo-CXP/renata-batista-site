@@ -439,18 +439,56 @@ tr:hover td { background: rgba(243,238,249,0.5); }
 
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .block-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.block-form__when {
   display: grid;
-  grid-template-columns: minmax(140px, 1.15fr) minmax(110px, 0.8fr) minmax(110px, 0.8fr) minmax(140px, 1.2fr) auto;
+  grid-template-columns: minmax(140px, 1.15fr) minmax(110px, 0.8fr) minmax(110px, 0.8fr) minmax(140px, 1.2fr);
   gap: 12px;
   align-items: end;
 }
+.block-form__repeat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.block-form__repeat > .field {
+  flex: 1 1 240px;
+  max-width: 480px;
+  min-width: 0;
+}
+.block-form__repeat > .btn { flex: 0 0 auto; }
 .block-form .field { margin: 0; }
 .block-form__hint {
   margin: -8px 0 14px;
   font-size: 0.85rem;
   color: var(--text-light);
 }
+.block-form__preview { margin: 0; }
+.block-list { margin-top: 16px; font-size: 0.85rem; }
+.block-list__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.block-list__actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 .wh-row { display: grid; grid-template-columns: 80px 1fr 1fr 60px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 0.85rem; }
+.wh-row input.clock24 {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  background: var(--white);
+}
+input.clock24 { font-variant-numeric: tabular-nums; }
 
 /* Modal */
 .modal[hidden] { display: none; }
@@ -483,10 +521,11 @@ tr:hover td { background: rgba(243,238,249,0.5); }
   .main { margin-left: 0; }
   .menu-btn { display: block; }
   .settings-grid { grid-template-columns: 1fr; }
-  .block-form { grid-template-columns: 1fr 1fr; }
+  .block-form__when { grid-template-columns: 1fr 1fr; }
   .cal-month .cal-day { min-height: 48px; font-size: 0.7rem; }
 }
 
 @media (max-width: 560px) {
-  .block-form { grid-template-columns: 1fr; }
+  .block-form__when { grid-template-columns: 1fr; }
+  .block-form__repeat > .field { flex-basis: 100%; max-width: none; }
 }

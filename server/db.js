@@ -221,6 +221,16 @@ function migrateSchema(database) {
   if (!tableHasColumn(database, 'appointments', 'recurrence')) {
     database.exec('ALTER TABLE appointments ADD COLUMN recurrence TEXT');
   }
+  if (!tableHasColumn(database, 'blocked_slots', 'series_id')) {
+    database.exec('ALTER TABLE blocked_slots ADD COLUMN series_id TEXT');
+  }
+  if (!tableHasColumn(database, 'blocked_slots', 'recurrence')) {
+    database.exec('ALTER TABLE blocked_slots ADD COLUMN recurrence TEXT');
+  }
+  database.exec(`
+    CREATE INDEX IF NOT EXISTS idx_blocked_slots_series
+      ON blocked_slots(series_id);
+  `);
 
   database.exec(`
     CREATE TABLE IF NOT EXISTS appointment_audit (

@@ -44,10 +44,45 @@ describe('expandRecurrenceDates', () => {
     );
   });
 
+  it('rejects a series dated in 1926', () => {
+    assert.throws(
+      () => expandRecurrenceDates('1926-07-12', 'weekly', '1926-10-04'),
+      (err) => err.code === 'INVALID_DATE'
+    );
+  });
+
   it('rejects an unknown frequency', () => {
     assert.throws(
       () => expandRecurrenceDates('2026-11-30', 'daily', '2026-12-30'),
       (err) => err.code === 'INVALID_RECURRENCE'
+    );
+  });
+
+  it('repeats monthly on the same day of the month', () => {
+    assert.deepEqual(
+      expandRecurrenceDates('2026-01-06', 'monthly', '2026-04-06'),
+      ['2026-01-06', '2026-02-06', '2026-03-06', '2026-04-06']
+    );
+  });
+
+  it('skips a month that has no such day and continues after it', () => {
+    assert.deepEqual(
+      expandRecurrenceDates('2026-01-31', 'monthly', '2026-03-31'),
+      ['2026-01-31', '2026-03-31']
+    );
+  });
+
+  it('stops before a monthly date that falls after the end date', () => {
+    assert.deepEqual(
+      expandRecurrenceDates('2026-01-31', 'monthly', '2026-03-15'),
+      ['2026-01-31']
+    );
+  });
+
+  it('rejects a monthly series longer than 52 dates', () => {
+    assert.throws(
+      () => expandRecurrenceDates('2026-01-15', 'monthly', '2030-05-15'),
+      (err) => err.code === 'TOO_MANY'
     );
   });
 });
@@ -93,6 +128,17 @@ describe('recurrenceNotice', () => {
     );
   });
 
+  it('describes a monthly series on the same day of the month', () => {
+    assert.equal(
+      recurrenceNotice({
+        frequency: 'monthly',
+        startDate: '2026-01-06',
+        untilDate: '2026-04-06',
+      }),
+      'Esta sessão se repete todo dia 6 de cada mês, no mesmo horário, até 06/04/2026.'
+    );
+  });
+
   it('says nothing for a single session', () => {
     assert.equal(recurrenceNotice({
       frequency: 'weekly',
@@ -114,5 +160,6 @@ describe('recurrenceLabel', () => {
       recurrenceLabel('biweekly', '2026-11-30'),
       'Quinzenal: a cada duas semanas, cada segunda-feira'
     );
+    assert.equal(recurrenceLabel('monthly', '2026-01-06'), 'Mensal: todo dia 6');
   });
 });

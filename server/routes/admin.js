@@ -30,6 +30,11 @@ import { normalizeAttendance, parseServiceId } from '../utils.js';
 import { subscribe, appointmentChanged } from '../events.js';
 import { getOnlineMeetingLink } from '../config/practice.js';
 import { expandRecurrenceDates, splitRecurrenceDates } from '../recurrence.js';
+import {
+  insertBlockedSeries,
+  deleteBlockedSlot,
+  deleteFollowingBlockedSlots,
+} from '../blockedSlots.js';
 
 const router = Router();
 
@@ -50,9 +55,16 @@ const RECURRENCE_ERRORS = {
   TOO_MANY: 'Esse período gera mais de 52 consultas. Escolha uma data final mais próxima.',
 };
 
+const BLOCK_RECURRENCE_ERRORS = {
+  INVALID_RECURRENCE: 'Repetição inválida',
+  INVALID_DATE: 'Informe uma data final válida.',
+  UNTIL_BEFORE_START: 'A data final precisa ser no dia do primeiro bloqueio ou depois.',
+  TOO_MANY: 'Esse período gera mais de 52 bloqueios. Escolha uma data final mais próxima.',
+};
+
 function parseRecurrence(value) {
   if (value === undefined || value === null || value === '' || value === 'none') return null;
-  if (value === 'weekly' || value === 'biweekly') return value;
+  if (value === 'weekly' || value === 'biweekly' || value === 'monthly') return value;
   const err = new Error('INVALID_RECURRENCE');
   err.code = 'INVALID_RECURRENCE';
   throw err;
@@ -861,32 +873,64 @@ router.post('/blocked-slots', authMiddleware, (req, res) => {
     return res.status(400).json({ error: 'O fim precisa ser depois do início' });
   }
 
+  let recurrence = null;
   try {
-    const db = getDb();
-    const startMin = timeToMinutes(start_time);
-    const endMin = timeToMinutes(end_time);
-    const existingAppointments = db.prepare(`
-      SELECT start_time, end_time FROM appointments
-      WHERE date = ? AND status IN ('pending', 'confirmed')
-    `).all(date).filter((appt) => {
-      const apptStart = timeToMinutes(appt.start_time);
-      const apptEnd = timeToMinutes(appt.end_time);
-      return apptStart < endMin && startMin < apptEnd;
-    }).length;
+    recurrence = parseRecurrence(req.body.recurrence);
+  } catch (err) {
+    const message = BLOCK_RECURRENCE_ERRORS[err.code];
+    if (message) return res.status(400).json({ error: message, code: err.code });
+    throw err;
+  }
 
-    db.prepare(`
-      INSERT INTO blocked_slots (date, start_time, end_time, reason) VALUES (?, ?, ?, ?)
-    `).run(date, start_time, end_time, reason?.trim() || null);
-    const saved = db.prepare('SELECT * FROM blocked_slots WHERE id = ?').get(lastInsertId(db));
-    res.status(201).json({ ...saved, existing_appointments: existingAppointments });
-  } catch {
-    res.status(409).json({ error: 'Já existe um bloqueio com esse início nessa data' });
+  const until = typeof req.body.recurrence_until === 'string'
+    ? req.body.recurrence_until.trim()
+    : '';
+  if (recurrence && !until) {
+    return res.status(400).json({ error: 'Informe até quando o horário se repete' });
+  }
+
+  try {
+    const result = transaction((db) => insertBlockedSeries(db, {
+      date,
+      start_time,
+      end_time,
+      reason: reason?.trim() || null,
+      recurrence,
+      until: recurrence ? until : null,
+    }));
+    const payload = {
+      ...result.created[0],
+      existing_appointments: result.existing_appointments,
+    };
+    if (result.series) payload.series = result.series;
+    res.status(201).json(payload);
+  } catch (err) {
+    const message = BLOCK_RECURRENCE_ERRORS[err.code];
+    if (message) return res.status(400).json({ error: message, code: err.code });
+    if (err.code === 'SLOT_TAKEN' || String(err?.message || '').includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Já existe um bloqueio com esse início nessa data' });
+    }
+    throw err;
   }
 });
 
 router.delete('/blocked-slots/:id', authMiddleware, (req, res) => {
-  getDb().prepare('DELETE FROM blocked_slots WHERE id = ?').run(Number(req.params.id));
-  res.json({ ok: true });
+  const result = deleteBlockedSlot(getDb(), Number(req.params.id));
+  if (!result) return res.status(404).json({ error: 'Bloqueio não encontrado' });
+  res.json({ ok: true, ...result });
+});
+
+router.post('/blocked-slots/:id/delete-following', authMiddleware, (req, res) => {
+  try {
+    const result = deleteFollowingBlockedSlots(getDb(), Number(req.params.id));
+    if (!result) return res.status(404).json({ error: 'Bloqueio não encontrado' });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    if (err.code === 'NO_SERIES') {
+      return res.status(400).json({ error: 'Este bloqueio não faz parte de uma série' });
+    }
+    throw err;
+  }
 });
 
 router.get('/slots', authMiddleware, (req, res) => {

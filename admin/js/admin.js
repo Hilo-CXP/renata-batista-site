@@ -55,8 +55,64 @@
     return `${d}/${m}/${y}`;
   }
 
+  function clockValue(value) {
+    const match = /^(\d{1,2}):(\d{2})/.exec(String(value || '').trim());
+    if (!match) return '';
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour > 23 || minute > 59) return '';
+    return `${String(hour).padStart(2, '0')}:${match[2]}`;
+  }
+
+  function clockField(name, value, required) {
+    return `<input class="clock24" name="${name}" type="text" inputmode="numeric" maxlength="5" placeholder="14:00" autocomplete="off" spellcheck="false" title="Horário em 24 horas, por exemplo 14:00" value="${escapeHtml(clockValue(value))}"${required ? ' required' : ''}>`;
+  }
+
+  function bindClockFields(root) {
+    root.querySelectorAll('form').forEach((form) => {
+      if (form.dataset.clockBound) return;
+      form.dataset.clockBound = '1';
+      form.addEventListener('submit', (event) => {
+        let invalid = null;
+        form.querySelectorAll('input.clock24').forEach((input) => {
+          const trimmed = input.value.trim();
+          const normalized = clockValue(trimmed);
+          if ((trimmed && !normalized) || (input.required && !normalized)) {
+            input.setCustomValidity('Use o relógio de 24 horas, como 14:00.');
+            invalid = invalid || input;
+          } else {
+            input.value = normalized;
+            input.setCustomValidity('');
+          }
+        });
+        if (invalid) {
+          event.preventDefault();
+          event.stopPropagation();
+          invalid.reportValidity();
+        }
+      }, true);
+    });
+
+    root.querySelectorAll('input.clock24').forEach((input) => {
+      input.addEventListener('input', () => {
+        const digits = input.value.replace(/\D/g, '').slice(0, 4);
+        const next = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+        if (input.value !== next) input.value = next;
+        input.setCustomValidity('');
+      });
+      input.addEventListener('blur', () => {
+        if (!input.value.trim()) return;
+        const normalized = clockValue(input.value);
+        input.value = normalized;
+        input.setCustomValidity(normalized ? '' : 'Use o relógio de 24 horas, como 14:00.');
+      });
+    });
+  }
+
   function openModal(html) {
     modalBody.innerHTML = html;
+    applyScheduleBounds(modalBody);
+    bindClockFields(modalBody);
     modal.hidden = false;
     modal.querySelectorAll('[data-close]').forEach((el) => {
       el.addEventListener('click', closeModal);
@@ -162,43 +218,130 @@
   ];
   const MAX_SERIES = 52;
 
+  function utcDate(year, month, day) {
+    const date = new Date(Date.UTC(2000, month - 1, day));
+    date.setUTCFullYear(year);
+    return date;
+  }
+
+  function isoFromUtc(date) {
+    const year = String(date.getUTCFullYear()).padStart(4, '0');
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function canonicalizeDate(iso) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!match) return '';
+    let year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (year < 100) year += 2000;
+    const date = utcDate(year, month, day);
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+      return '';
+    }
+    return isoFromUtc(date);
+  }
+
+  function todayIso() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
   function weekdayName(isoDate) {
-    const [year, month, day] = isoDate.split('-').map(Number);
-    return WEEKDAY_LONG[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+    const canonical = canonicalizeDate(isoDate);
+    if (!canonical) return '…';
+    const [year, month, day] = canonical.split('-').map(Number);
+    return WEEKDAY_LONG[utcDate(year, month, day).getUTCDay()];
   }
 
   function addIsoDays(isoDate, days) {
-    const [year, month, day] = isoDate.split('-').map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
+    const canonical = canonicalizeDate(isoDate);
+    if (!canonical) return '';
+    const [year, month, day] = canonical.split('-').map(Number);
+    const date = utcDate(year, month, day);
     date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
+    return isoFromUtc(date);
+  }
+
+  const scheduleBounds = {
+    min: addIsoDays(todayIso(), -365),
+    max: addIsoDays(todayIso(), 365 * 15),
+  };
+
+  function applyScheduleBounds(root) {
+    root.querySelectorAll('input[type="date"]').forEach((input) => {
+      input.min = scheduleBounds.min;
+      input.max = scheduleBounds.max;
+    });
+  }
+
+  function readScheduleDate(input) {
+    const canonical = canonicalizeDate(input.value);
+    const min = input.min || scheduleBounds.min;
+    const max = input.max || scheduleBounds.max;
+    if (!canonical || canonical < min || canonical > max) {
+      if (input.value) input.value = '';
+      return '';
+    }
+    if (input.value !== canonical) input.value = canonical;
+    return canonical;
+  }
+
+  function yearRangeMessage() {
+    return `Escolha um ano entre ${scheduleBounds.min.slice(0, 4)} e ${scheduleBounds.max.slice(0, 4)}.`;
+  }
+
+  function seriesError(code) {
+    const err = new Error(code);
+    err.code = code;
+    throw err;
+  }
+
+  function shiftMonth(isoDate, months) {
+    const [year, month, day] = isoDate.split('-').map(Number);
+    const index = month - 1 + months;
+    const targetYear = year + Math.floor(index / 12);
+    const targetMonth = ((index % 12) + 12) % 12;
+    const endOfMonth = new Date(Date.UTC(2000, targetMonth + 1, 0));
+    endOfMonth.setUTCFullYear(targetYear, targetMonth + 1, 0);
+    const lastDay = endOfMonth.getUTCDate();
+    const mm = String(targetMonth + 1).padStart(2, '0');
+    return {
+      monthStart: `${targetYear}-${mm}-01`,
+      date: day > lastDay ? null : `${targetYear}-${mm}-${String(day).padStart(2, '0')}`,
+    };
   }
 
   function expandSeriesDates(startDate, frequency, until) {
-    const step = frequency === 'weekly' ? 7 : frequency === 'biweekly' ? 14 : null;
-    if (!step) {
-      const err = new Error('INVALID_RECURRENCE');
-      err.code = 'INVALID_RECURRENCE';
-      throw err;
-    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
-      const err = new Error('INVALID_DATE');
-      err.code = 'INVALID_DATE';
-      throw err;
+      seriesError('INVALID_DATE');
     }
-    if (until < startDate) {
-      const err = new Error('UNTIL_BEFORE_START');
-      err.code = 'UNTIL_BEFORE_START';
-      throw err;
+    if (until < startDate) seriesError('UNTIL_BEFORE_START');
+
+    if (frequency === 'monthly') {
+      const dates = [];
+      let offset = 0;
+      let shifted = shiftMonth(startDate, offset);
+      while (shifted.monthStart <= until) {
+        if (shifted.date && shifted.date <= until) {
+          if (dates.length >= MAX_SERIES) seriesError('TOO_MANY');
+          dates.push(shifted.date);
+        }
+        offset += 1;
+        shifted = shiftMonth(startDate, offset);
+      }
+      return dates;
     }
+
+    const step = frequency === 'weekly' ? 7 : frequency === 'biweekly' ? 14 : null;
+    if (!step) seriesError('INVALID_RECURRENCE');
     const dates = [];
     let cursor = startDate;
     while (cursor <= until) {
-      if (dates.length >= MAX_SERIES) {
-        const err = new Error('TOO_MANY');
-        err.code = 'TOO_MANY';
-        throw err;
-      }
+      if (dates.length >= MAX_SERIES) seriesError('TOO_MANY');
       dates.push(cursor);
       cursor = addIsoDays(cursor, step);
     }
@@ -209,12 +352,14 @@
     const day = weekdayName(startDate);
     if (frequency === 'weekly') return `cada ${day}`;
     if (frequency === 'biweekly') return `a cada duas semanas, cada ${day}`;
+    if (frequency === 'monthly') return `todo dia ${Number(startDate.slice(8, 10))}`;
     return '';
   }
 
   function seriesTag(appt) {
     if (appt.recurrence === 'weekly') return '<span class="series-tag">Semanal</span>';
     if (appt.recurrence === 'biweekly') return '<span class="series-tag">Quinzenal</span>';
+    if (appt.recurrence === 'monthly') return '<span class="series-tag">Mensal</span>';
     return '';
   }
 
@@ -223,6 +368,13 @@
     INVALID_DATE: 'Informe uma data final válida.',
     UNTIL_BEFORE_START: 'A data final precisa ser no dia da primeira consulta ou depois.',
     TOO_MANY: 'Esse período gera mais de 52 consultas. Escolha uma data final mais próxima.',
+  };
+
+  const BLOCK_SERIES_ERRORS = {
+    INVALID_RECURRENCE: 'Repetição inválida.',
+    INVALID_DATE: 'Informe uma data final válida.',
+    UNTIL_BEFORE_START: 'A data final precisa ser no dia do primeiro bloqueio ou depois.',
+    TOO_MANY: 'Esse período gera mais de 52 bloqueios. Escolha uma data final mais próxima.',
   };
 
   function apptForm(appt = {}) {
@@ -247,7 +399,7 @@
         </div>
         <div class="field"><label>Link da reunião (online)</label><input name="meeting_link" type="url" placeholder="https://..." value="${escapeHtml(appt.meeting_link || '')}"></div>
         <div class="field"><label>Data *</label><input name="date" type="date" value="${appt.date || state.selectedDate}" required></div>
-        <div class="field"><label>Horário *</label><input name="start_time" type="time" value="${appt.start_time || ''}" required></div>
+        <div class="field"><label>Horário *</label>${clockField('start_time', appt.start_time, true)}</div>
         ${repeatFields(appt)}
         <div class="field"><label>Status</label>
           <select name="status">
@@ -293,7 +445,7 @@
     let untilTouched = false;
 
     const refresh = () => {
-      const start = dateInput.value;
+      const start = readScheduleDate(dateInput);
       const frequency = select.value;
       const day = start ? weekdayName(start) : '…';
       select.options[1].textContent = `Semanal: cada ${day}`;
@@ -301,16 +453,27 @@
       const repeating = frequency === 'weekly' || frequency === 'biweekly';
       untilWrap.hidden = !repeating;
       untilInput.required = repeating;
+      untilInput.min = start || scheduleBounds.min;
+      untilInput.max = scheduleBounds.max;
       if (!repeating) {
         preview.textContent = '';
         return;
       }
-      if (start && (!untilTouched || !untilInput.value || untilInput.value < start)) {
-        untilInput.value = addIsoDays(start, 84);
+      let until = readScheduleDate(untilInput);
+      if (start && (!untilTouched || !until || until < start)) {
+        const suggested = addIsoDays(start, 84);
+        untilInput.value = suggested > scheduleBounds.max ? scheduleBounds.max : suggested;
         untilTouched = false;
+        until = untilInput.value;
+      }
+      if (!start || !until) {
+        preview.textContent = start
+          ? yearRangeMessage()
+          : `Informe a data. O ano pode ir de ${scheduleBounds.min.slice(0, 4)} até ${scheduleBounds.max.slice(0, 4)}.`;
+        return;
       }
       try {
-        const dates = expandSeriesDates(start, frequency, untilInput.value);
+        const dates = expandSeriesDates(start, frequency, until);
         const noun = dates.length === 1 ? 'consulta' : 'consultas';
         preview.textContent = `${dates.length} ${noun}, ${seriesPhrase(frequency, start)}, até ${fmtBR(dates[dates.length - 1])}. O site deixa esses horários ocupados.`;
       } catch (err) {
@@ -701,7 +864,7 @@
       <h3>Reagendar — ${escapeHtml(appt.patient_name)}</h3>
       <form id="rescheduleForm">
         <div class="field"><label>Nova data *</label><input name="date" type="date" value="${appt.date}" required></div>
-        <div class="field"><label>Novo horário *</label><input name="start_time" type="time" value="${appt.start_time}" required></div>
+        <div class="field"><label>Novo horário *</label>${clockField('start_time', appt.start_time, true)}</div>
         <button type="submit" class="btn btn--primary btn--full">Salvar reagendamento</button>
       </form>
     `);
@@ -883,8 +1046,8 @@
             ${hours.map((h) => `
               <div class="wh-row">
                 <span>${DAY_FULL[h.day_of_week]}</span>
-                <input name="start_${h.day_of_week}" type="time" value="${h.start_time}">
-                <input name="end_${h.day_of_week}" type="time" value="${h.end_time}">
+                ${clockField(`start_${h.day_of_week}`, h.start_time)}
+                ${clockField(`end_${h.day_of_week}`, h.end_time)}
                 <label><input type="checkbox" name="enabled_${h.day_of_week}" ${h.enabled ? 'checked' : ''}></label>
               </div>
             `).join('')}
@@ -902,8 +1065,8 @@
                 ${DAY_FULL.map((d, i) => `<option value="${i}">${d}</option>`).join('')}
               </select>
             </div>
-            <div class="field"><label>Início</label><input name="start_time" type="time" required></div>
-            <div class="field"><label>Fim</label><input name="end_time" type="time" required></div>
+            <div class="field"><label>Início</label>${clockField('start_time', '', true)}</div>
+            <div class="field"><label>Fim</label>${clockField('end_time', '', true)}</div>
             <button type="submit" class="btn btn--primary btn--sm">Adicionar pausa</button>
           </form>
           ${breaks.length ? `<ul style="margin-top:16px;font-size:0.85rem">${breaks.map((b) => `
@@ -933,20 +1096,43 @@
         <h2>Bloquear horário específico</h2>
         <p class="block-form__hint">Informe início e fim. Nesse intervalo a cliente não consegue marcar consulta.</p>
         <form id="blockForm" class="block-form">
-          <div class="field"><label>Data</label><input name="date" type="date" required></div>
-          <div class="field"><label>Início</label><input name="start_time" type="time" required></div>
-          <div class="field"><label>Fim</label><input name="end_time" type="time" required></div>
-          <div class="field"><label>Motivo</label><input name="reason" placeholder="Reunião, compromisso..."></div>
-          <button type="submit" class="btn btn--primary btn--sm">Bloquear</button>
+          <div class="block-form__when">
+            <div class="field"><label>Data</label><input name="date" type="date" required></div>
+            <div class="field"><label>Início</label>${clockField('start_time', '', true)}</div>
+            <div class="field"><label>Fim</label>${clockField('end_time', '', true)}</div>
+            <div class="field"><label>Motivo</label><input name="reason" placeholder="Reunião, compromisso..."></div>
+          </div>
+          <div class="block-form__repeat">
+            <div class="field">
+              <label>Repetir</label>
+              <select name="recurrence">
+                <option value="">Não se repete</option>
+                <option value="weekly">Semanal</option>
+                <option value="biweekly">Quinzenal</option>
+                <option value="monthly">Mensal</option>
+              </select>
+            </div>
+            <div class="field" id="blockUntilField" hidden>
+              <label>Até</label>
+              <input name="recurrence_until" type="date">
+            </div>
+            <button type="submit" class="btn btn--primary btn--sm">Bloquear</button>
+          </div>
+          <p class="field-hint block-form__preview" id="blockRecurrencePreview" hidden></p>
         </form>
-        ${blocked.length ? `<ul style="margin-top:16px;font-size:0.85rem">${blocked.slice(0, 20).map((b) => `
-          <li style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-            ${fmtBR(b.date)} ${String(b.start_time).slice(0, 5)}${b.end_time ? '–' + String(b.end_time).slice(0, 5) : ''} ${b.reason ? '— ' + escapeHtml(b.reason) : ''}
-            <button class="btn btn--danger btn--sm" data-del-block="${b.id}">×</button>
+        ${blocked.length ? `<ul class="block-list">${blocked.slice(0, 20).map((b) => `
+          <li class="block-list__item">
+            <span>${fmtBR(b.date)} ${String(b.start_time).slice(0, 5)}${b.end_time ? '–' + String(b.end_time).slice(0, 5) : ''} ${b.reason ? '— ' + escapeHtml(b.reason) : ''} ${seriesTag(b)}</span>
+            <span class="block-list__actions">
+              ${b.series_id ? `<button type="button" class="btn btn--outline btn--sm btn--warn" data-del-block-following="${b.id}">esta e as seguintes</button>` : ''}
+              <button type="button" class="btn btn--danger btn--sm" data-del-block="${b.id}">×</button>
+            </span>
           </li>
         `).join('')}</ul>` : ''}
       </div>
     `;
+
+    bindClockFields(content);
 
     document.getElementById('settingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -995,21 +1181,58 @@
       renderSettings();
     });
 
-    document.getElementById('blockForm').addEventListener('submit', async (e) => {
+    applyScheduleBounds(content);
+    const blockForm = document.getElementById('blockForm');
+    bindBlockRecurrence(blockForm);
+    blockForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const start = String(fd.get('start_time') || '');
-      const end = String(fd.get('end_time') || '');
+      const body = Object.fromEntries(fd);
+      const start = String(body.start_time || '');
+      const end = String(body.end_time || '');
       if (!end || end <= start) {
         notify('O fim precisa ser depois do início.');
         return;
       }
+      if (!body.recurrence) {
+        delete body.recurrence;
+        delete body.recurrence_until;
+      } else {
+        let dates;
+        try {
+          dates = expandSeriesDates(body.date, body.recurrence, body.recurrence_until);
+        } catch (err) {
+          notify(BLOCK_SERIES_ERRORS[err.code] || 'Não foi possível calcular a repetição.');
+          return;
+        }
+        if (dates.length > 1) {
+          const ok = await askConfirm(
+            `Bloquear ${dates.length} horários, ${seriesPhrase(body.recurrence, body.date)}, até ${fmtBR(dates[dates.length - 1])}? Os dias que já tiverem bloqueio nesse início serão pulados.`
+          );
+          if (!ok) return;
+        }
+      }
       try {
-        const saved = await api('/blocked-slots', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd)) });
+        const saved = await api('/blocked-slots', { method: 'POST', body: JSON.stringify(body) });
+        const skipped = saved.series?.skipped || [];
         const kept = Number(saved.existing_appointments) || 0;
-        notify(kept
-          ? `Horário bloqueado. ${kept} consulta(s) já marcada(s) nesse intervalo continua(m) na agenda.`
-          : 'Horário bloqueado. A cliente não consegue agendar nesse intervalo.');
+        if (saved.series && (saved.series.created_count > 1 || skipped.length)) {
+          const count = saved.series.created_count;
+          let msg = count === 1
+            ? '1 horário bloqueado.'
+            : `${count} horários bloqueados. A cliente não consegue marcar nesses intervalos.`;
+          if (skipped.length) {
+            msg += `\nNão bloqueados, início já ocupado:\n${skipped.map((item) => fmtBR(item.date)).join('\n')}`;
+          }
+          if (kept) {
+            msg += `\n${kept} consulta(s) já marcada(s) nesses intervalos continua(m) na agenda.`;
+          }
+          notify(msg);
+        } else {
+          notify(kept
+            ? `Horário bloqueado. ${kept} consulta(s) já marcada(s) nesse intervalo continua(m) na agenda.`
+            : 'Horário bloqueado. A cliente não consegue agendar nesse intervalo.');
+        }
         renderSettings();
       } catch (err) {
         notify(err.message || 'Não foi possível bloquear o horário.');
@@ -1034,6 +1257,78 @@
         renderSettings();
       });
     });
+    content.querySelectorAll('[data-del-block-following]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const ok = await askConfirm(
+          'Excluir este bloqueio e todos os seguintes desta série? Os anteriores permanecem.',
+          { danger: true }
+        );
+        if (!ok) return;
+        await api(`/blocked-slots/${btn.dataset.delBlockFollowing}/delete-following`, { method: 'POST' });
+        renderSettings();
+      });
+    });
+  }
+
+  function bindBlockRecurrence(form) {
+    const dateInput = form.querySelector('[name="date"]');
+    const select = form.querySelector('[name="recurrence"]');
+    const untilWrap = form.querySelector('#blockUntilField');
+    const untilInput = form.querySelector('[name="recurrence_until"]');
+    const preview = form.querySelector('#blockRecurrencePreview');
+    if (!select || !untilWrap) return;
+    let untilTouched = false;
+
+    const refresh = () => {
+      const start = readScheduleDate(dateInput);
+      const frequency = select.value;
+      const day = start ? weekdayName(start) : '…';
+      const monthDay = start ? Number(start.slice(8, 10)) : '…';
+      select.options[1].textContent = `Semanal: cada ${day}`;
+      select.options[2].textContent = `Quinzenal: a cada duas semanas, cada ${day}`;
+      select.options[3].textContent = `Mensal: todo dia ${monthDay}`;
+      const repeating = frequency === 'weekly' || frequency === 'biweekly' || frequency === 'monthly';
+      untilWrap.hidden = !repeating;
+      untilInput.required = repeating;
+      untilInput.min = start || scheduleBounds.min;
+      untilInput.max = scheduleBounds.max;
+      if (!repeating) {
+        preview.hidden = true;
+        preview.textContent = '';
+        return;
+      }
+      let until = readScheduleDate(untilInput);
+      if (start && (!untilTouched || !until || until < start)) {
+        const suggested = addIsoDays(start, 84);
+        untilInput.value = suggested > scheduleBounds.max ? scheduleBounds.max : suggested;
+        untilTouched = false;
+        until = untilInput.value;
+      }
+      if (!start || !until) {
+        preview.hidden = false;
+        preview.textContent = start
+          ? yearRangeMessage()
+          : `Informe a data. O ano pode ir de ${scheduleBounds.min.slice(0, 4)} até ${scheduleBounds.max.slice(0, 4)}.`;
+        return;
+      }
+      try {
+        const dates = expandSeriesDates(start, frequency, until);
+        const noun = dates.length === 1 ? 'bloqueio' : 'bloqueios';
+        preview.hidden = false;
+        preview.textContent = `${dates.length} ${noun}, ${seriesPhrase(frequency, start)}, até ${fmtBR(dates[dates.length - 1])}. A cliente não consegue marcar nesses horários.`;
+      } catch (err) {
+        preview.hidden = false;
+        preview.textContent = BLOCK_SERIES_ERRORS[err.code] || 'Não foi possível calcular a repetição.';
+      }
+    };
+
+    select.addEventListener('change', refresh);
+    dateInput.addEventListener('change', refresh);
+    untilInput.addEventListener('change', () => {
+      untilTouched = true;
+      refresh();
+    });
+    refresh();
   }
 
   /* ---- Navigation ---- */
