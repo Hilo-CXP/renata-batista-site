@@ -65,54 +65,12 @@
   }
 
   function clockField(name, value, required) {
-    return `<input class="clock24" name="${name}" type="text" inputmode="numeric" maxlength="5" placeholder="14:00" autocomplete="off" spellcheck="false" title="Horário em 24 horas, por exemplo 14:00" value="${escapeHtml(clockValue(value))}"${required ? ' required' : ''}>`;
-  }
-
-  function bindClockFields(root) {
-    root.querySelectorAll('form').forEach((form) => {
-      if (form.dataset.clockBound) return;
-      form.dataset.clockBound = '1';
-      form.addEventListener('submit', (event) => {
-        let invalid = null;
-        form.querySelectorAll('input.clock24').forEach((input) => {
-          const trimmed = input.value.trim();
-          const normalized = clockValue(trimmed);
-          if ((trimmed && !normalized) || (input.required && !normalized)) {
-            input.setCustomValidity('Use o relógio de 24 horas, como 14:00.');
-            invalid = invalid || input;
-          } else {
-            input.value = normalized;
-            input.setCustomValidity('');
-          }
-        });
-        if (invalid) {
-          event.preventDefault();
-          event.stopPropagation();
-          invalid.reportValidity();
-        }
-      }, true);
-    });
-
-    root.querySelectorAll('input.clock24').forEach((input) => {
-      input.addEventListener('input', () => {
-        const digits = input.value.replace(/\D/g, '').slice(0, 4);
-        const next = digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
-        if (input.value !== next) input.value = next;
-        input.setCustomValidity('');
-      });
-      input.addEventListener('blur', () => {
-        if (!input.value.trim()) return;
-        const normalized = clockValue(input.value);
-        input.value = normalized;
-        input.setCustomValidity(normalized ? '' : 'Use o relógio de 24 horas, como 14:00.');
-      });
-    });
+    return `<input name="${name}" type="time" step="60" value="${escapeHtml(clockValue(value))}"${required ? ' required' : ''}>`;
   }
 
   function openModal(html) {
     modalBody.innerHTML = html;
     applyScheduleBounds(modalBody);
-    bindClockFields(modalBody);
     modal.hidden = false;
     modal.querySelectorAll('[data-close]').forEach((el) => {
       el.addEventListener('click', closeModal);
@@ -1131,8 +1089,6 @@
         `).join('')}</ul>` : ''}
       </div>
     `;
-
-    bindClockFields(content);
 
     document.getElementById('settingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
